@@ -60,6 +60,15 @@ public struct ScheduleEngine: Sendable {
         windows(of: rule, around: date).first { $0.start > date }?.start
     }
 
+    /// Si `rule` (version modifiée, pas encore enregistrée) bloquerait dès maintenant,
+    /// la plage concernée. Tient compte d'une pause en cours sur la même règle.
+    /// Sert à prévenir avant d'enregistrer une modification qui déclencherait un blocage.
+    public func immediateBlock(of rule: Rule, in config: BloqusConfig, at date: Date) -> DateInterval? {
+        guard let window = currentWindow(of: rule, at: date) else { return nil }
+        let paused = config.pauses.contains { $0.ruleID == rule.id && $0.until > date }
+        return paused ? nil : window
+    }
+
     public func state(for config: BloqusConfig, at date: Date) -> BlockState {
         var active: [ActiveRule] = []
         var apps = Set<String>()

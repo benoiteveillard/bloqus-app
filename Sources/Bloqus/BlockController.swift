@@ -15,6 +15,9 @@ final class BlockController {
     /// État de surveillance par navigateur (bundle id).
     private(set) var browserStatuses: [String: BrowserBlocker.Status] = [:]
     private(set) var stats: StatsLog
+    /// Modifications de règles pas encore enregistrées (en mémoire seulement) :
+    /// une règle n'est appliquée qu'à l'enregistrement, jamais pendant la saisie.
+    private(set) var ruleDrafts: [UUID: Rule] = [:]
 
     @ObservationIgnored let store = ConfigStore()
     @ObservationIgnored let engine = ScheduleEngine()
@@ -105,6 +108,7 @@ final class BlockController {
     private func refresh(forceSweep: Bool) {
         let previous = state
         state = engine.state(for: config, at: Date())
+        if !ruleDrafts.isEmpty { pruneDrafts() }
 
         let appsChanged = state.blockedApps != previous.blockedApps
         if forceSweep || appsChanged {
@@ -145,6 +149,45 @@ final class BlockController {
         return copy.id
     }
 
+    // MARK: Brouillons de règles
+
+    /// Version affichée dans l'éditeur : le brouillon s'il existe, sinon la règle enregistrée.
+    func draft(for id: UUID) -> Rule? {
+        ruleDrafts[id] ?? rule(id: id)
+    }
+
+    func hasDraft(_ id: UUID) -> Bool {
+        ruleDrafts[id] != nil
+    }
+
+    func setDraft(_ draft: Rule) {
+        guard !isLocked(draft.id) else { return }
+        ruleDrafts[draft.id] = draft == rule(id: draft.id) ? nil : draft
+    }
+
+    func discardDraft(_ id: UUID) {
+        ruleDrafts[id] = nil
+    }
+
+    /// Plage pendant laquelle le brouillon bloquerait dès son enregistrement (pour prévenir avant).
+    func immediateBlockIfSaved(_ id: UUID) -> DateInterval? {
+        guard let draft = ruleDrafts[id] else { return nil }
+        return engine.immediateBlock(of: draft, in: config, at: Date())
+    }
+
+    func saveDraft(_ id: UUID) {
+        guard let draft = ruleDrafts[id] else { return }
+        ruleDrafts[id] = nil
+        updateRule(draft)
+    }
+
+    /// Brouillons devenus caducs : règle supprimée, ou règle entrée dans son créneau (verrouillée).
+    private func pruneDrafts() {
+        for id in ruleDrafts.keys where rule(id: id) == nil || isLocked(id) {
+            ruleDrafts[id] = nil
+        }
+    }
+
     func updateRule(_ rule: Rule) {
         guard !isLocked(rule.id), let index = config.rules.firstIndex(where: { $0.id == rule.id }),
               config.rules[index] != rule
@@ -154,6 +197,7 @@ final class BlockController {
 
     func deleteRule(_ id: UUID) {
         guard !isLocked(id) else { return }
+        ruleDrafts[id] = nil
         mutate { $0.rules.removeAll { $0.id == id } }
     }
 

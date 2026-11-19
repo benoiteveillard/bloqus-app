@@ -49,6 +49,8 @@ final class BrowserBlocker: @unchecked Sendable {
     private var busy = false
     private var lastScan: [String: Date] = [:]
     private var statuses: [String: Status] = [:]
+    /// Incrémenté quand plus aucun site n'est bloqué : les résultats d'un scan lancé avant sont ignorés.
+    private var generation = 0
 
     // Toutes les opérations AppleScript se font sur cette file (NSAppleScript n'est pas thread-safe).
     private let queue = DispatchQueue(label: "bloqus.browsers", qos: .userInitiated)
@@ -56,13 +58,13 @@ final class BrowserBlocker: @unchecked Sendable {
 
     @MainActor
     func enforce(_ state: BlockState, blockPage: URL) {
-        let running = SupportedBrowser.all.filter {
-            !NSRunningApplication.runningApplications(withBundleIdentifier: $0.bundleID).isEmpty
-        }
+        let openIDs = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        let running = SupportedBrowser.all.filter { openIDs.contains($0.bundleID) }
         let runningIDs = Set(running.map(\.bundleID))
         for id in statuses.keys where !runningIDs.contains(id) { statuses[id] = .idle }
 
         guard !state.blockedDomains.isEmpty else {
+            if statuses.values.contains(where: { $0 != .idle }) { generation += 1 }
             for id in statuses.keys { statuses[id] = .idle }
             publish()
             return
@@ -81,6 +83,7 @@ final class BrowserBlocker: @unchecked Sendable {
         }
         due.forEach { lastScan[$0.bundleID] = now }
         busy = true
+        let scanGeneration = generation
 
         queue.async { [self] in
             var results: [String: Status] = [:]
@@ -90,9 +93,10 @@ final class BrowserBlocker: @unchecked Sendable {
             }
             DispatchQueue.main.async { [self] in
                 busy = false
+                redirected.forEach(onRedirect) // redirections réellement faites : toujours comptées
+                guard scanGeneration == generation else { return } // plus rien à bloquer entre-temps
                 statuses.merge(results) { _, new in new }
                 publish()
-                redirected.forEach(onRedirect)
             }
         }
     }
