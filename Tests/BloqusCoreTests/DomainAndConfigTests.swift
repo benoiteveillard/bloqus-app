@@ -91,3 +91,38 @@ import Testing
         #expect(throws: DecodingError.self) { try store.load() }
     }
 }
+
+@Suite struct UnlockSettingsTests {
+    @Test func progressiveWait() {
+        let s = UnlockSettings(method: .wait, waitSeconds: 5, progressive: true)
+        #expect(s.waitDuration(unlocksToday: 0) == 5)
+        #expect(s.waitDuration(unlocksToday: 1) == 10)
+        #expect(s.waitDuration(unlocksToday: 2) == 15)
+        #expect(s.waitDuration(unlocksToday: 500) == UnlockSettings.maxWaitSeconds)
+    }
+
+    @Test func fixedWaitAndPhraseOnly() {
+        #expect(UnlockSettings(method: .both, waitSeconds: 30, progressive: false).waitDuration(unlocksToday: 4) == 30)
+        #expect(UnlockSettings(method: .phrase, waitSeconds: 30).waitDuration(unlocksToday: 4) == 0)
+        #expect(UnlockMethod.both.requiresPhrase && UnlockMethod.both.requiresWait)
+        #expect(!UnlockMethod.wait.requiresPhrase)
+    }
+
+    @Test func oldConfigsDefaultToPhrase() throws {
+        let config = try ConfigStore.decoder.decode(BloqusConfig.self, from: Data(#"{ "rules": [] }"#.utf8))
+        #expect(config.unlock == UnlockSettings())
+        #expect(config.unlock.method == .phrase)
+
+        let odd = try ConfigStore.decoder.decode(BloqusConfig.self,
+            from: Data(#"{ "unlock": { "method": "inconnu", "waitSeconds": 0 } }"#.utf8))
+        #expect(odd.unlock.method == .phrase)
+        #expect(odd.unlock.waitSeconds == 1)
+    }
+
+    @Test func roundTrip() throws {
+        var config = BloqusConfig()
+        config.unlock = UnlockSettings(method: .both, waitSeconds: 30, progressive: false)
+        let data = try ConfigStore.encoder.encode(config)
+        #expect(try ConfigStore.decoder.decode(BloqusConfig.self, from: data) == config)
+    }
+}

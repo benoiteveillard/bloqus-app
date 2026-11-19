@@ -206,20 +206,24 @@ public struct BloqusConfig: Codable, Equatable, Sendable {
     public var groups: [BlockGroup]
     public var pauses: [Pause]
     public var unlockPhrase: String
+    /// Façon de débloquer : phrase, attente, ou les deux.
+    public var unlock: UnlockSettings
 
     public init(
         rules: [Rule] = [],
         groups: [BlockGroup] = [],
         pauses: [Pause] = [],
-        unlockPhrase: String = BloqusConfig.defaultUnlockPhrase
+        unlockPhrase: String = BloqusConfig.defaultUnlockPhrase,
+        unlock: UnlockSettings = UnlockSettings()
     ) {
         self.rules = rules
         self.groups = groups
         self.pauses = pauses
         self.unlockPhrase = unlockPhrase
+        self.unlock = unlock
     }
 
-    private enum CodingKeys: String, CodingKey { case rules, groups, pauses, unlockPhrase }
+    private enum CodingKeys: String, CodingKey { case rules, groups, pauses, unlockPhrase, unlock }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -229,6 +233,7 @@ public struct BloqusConfig: Codable, Equatable, Sendable {
         let phrase = try c.decodeIfPresent(String.self, forKey: .unlockPhrase) ?? ""
         unlockPhrase = phrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? BloqusConfig.defaultUnlockPhrase : phrase
+        unlock = try c.decodeIfPresent(UnlockSettings.self, forKey: .unlock) ?? UnlockSettings()
     }
 
     /// Met une règle en pause jusqu'à `until` (remplace une pause existante).

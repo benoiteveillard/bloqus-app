@@ -110,6 +110,12 @@ enum Format {
         return String(format: "%d h %02d", minutes / 60, minutes % 60)
     }
 
+    /// "45 s", "2 min", "1 min 30".
+    static func seconds(_ value: Int) -> String {
+        if value < 60 { return "\(value) s" }
+        return value % 60 == 0 ? "\(value / 60) min" : "\(value / 60) min \(String(format: "%02d", value % 60))"
+    }
+
     /// "3 h 20", "45 min", "0 min".
     static func duration(_ seconds: Int) -> String {
         let minutes = max(0, seconds) / 60

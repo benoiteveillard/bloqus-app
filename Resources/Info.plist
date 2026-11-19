@@ -18,6 +18,8 @@
     <string>1</string>
     <key>CFBundleDevelopmentRegion</key>
     <string>fr</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
@@ -25,6 +27,6 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Bloqus lit l'adresse des onglets Chrome pour rediriger les sites bloqués vers une page de blocage.</string>
+    <string>Bloqus lit l'adresse des onglets de votre navigateur pour rediriger les sites bloqués vers une page de blocage.</string>
 </dict>
 </plist>

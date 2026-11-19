@@ -34,13 +34,16 @@ EOF
 openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
   -keyout "$TMP/key.pem" -out "$TMP/cert.pem" -config "$TMP/cert.cfg" 2>/dev/null
 
+# Mot de passe aléatoire : le .p12 n'existe que le temps de l'import, dans un dossier temporaire privé.
+P12_PASS="$(openssl rand -hex 16)"
+
 # -legacy si OpenSSL 3 (sinon le trousseau macOS refuse le .p12) ; LibreSSL n'en a pas besoin.
 LEGACY=""
 openssl version | grep -q "^OpenSSL 3" && LEGACY="-legacy"
 openssl pkcs12 -export $LEGACY -inkey "$TMP/key.pem" -in "$TMP/cert.pem" \
-  -out "$TMP/identity.p12" -name "$NAME" -passout pass:bloqus
+  -out "$TMP/identity.p12" -name "$NAME" -passout "pass:$P12_PASS"
 
-security import "$TMP/identity.p12" -k "$KEYCHAIN" -P bloqus -T /usr/bin/codesign
+security import "$TMP/identity.p12" -k "$KEYCHAIN" -P "$P12_PASS" -T /usr/bin/codesign
 echo "→ macOS va demander votre mot de passe pour faire confiance au certificat (signature de code uniquement)."
 security add-trusted-cert -r trustRoot -p codeSign -k "$KEYCHAIN" "$TMP/cert.pem"
 

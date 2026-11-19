@@ -228,7 +228,7 @@ private struct RuleEditor: View {
 
             DomainsSection(
                 domains: rule.domains,
-                title: controller.config.groups.isEmpty ? "Sites (Chrome)" : "Autres sites (Chrome)"
+                title: controller.config.groups.isEmpty ? "Sites (navigateurs)" : "Autres sites (navigateurs)"
             )
             .disabled(locked)
 
@@ -311,9 +311,11 @@ private struct SlotRow: View {
                 Spacer()
                 DatePicker("Début", selection: timeBinding($slot.start), displayedComponents: .hourAndMinute)
                     .labelsHidden()
+                    .accessibilityLabel("Début du créneau \(number)")
                 Text("→").foregroundStyle(.secondary)
                 DatePicker("Fin", selection: timeBinding($slot.end), displayedComponents: .hourAndMinute)
                     .labelsHidden()
+                    .accessibilityLabel("Fin du créneau \(number)")
                 RemoveButton(action: onRemove)
                     .disabled(!canRemove)
                     .opacity(canRemove ? 1 : 0.3)
@@ -437,7 +439,7 @@ private struct GroupEditor: View {
             AppsSection(apps: group.apps, title: "Applications", footer: nil)
                 .disabled(locked)
 
-            DomainsSection(domains: group.domains, title: "Sites (Chrome)")
+            DomainsSection(domains: group.domains, title: "Sites (navigateurs)")
                 .disabled(locked)
 
             Section {
@@ -622,6 +624,7 @@ private struct RemoveButton: View {
         Button(action: action) { Image(systemName: "minus.circle.fill").foregroundStyle(.secondary) }
             .buttonStyle(.borderless)
             .help("Retirer")
+            .accessibilityLabel("Retirer")
     }
 }
 
@@ -662,6 +665,75 @@ private struct DayPicker: View {
 
 // MARK: - Général
 
+/// Mode de déblocage (phrase / attente / les deux). Verrouillé pendant un blocage :
+/// sinon il suffirait de passer l'attente à 5 s pour contourner.
+private struct UnlockSettingsSection: View {
+    @Environment(BlockController.self) private var controller
+    @Binding var phrase: String
+
+    private var locked: Bool { controller.state.isBlocking }
+
+    private var settings: Binding<UnlockSettings> {
+        Binding(get: { controller.config.unlock }, set: { controller.setUnlockSettings($0) })
+    }
+
+    var body: some View {
+        Section {
+            Picker("Pour débloquer", selection: settings.method) {
+                Text("Taper une phrase").tag(UnlockMethod.phrase)
+                Text("Attendre").tag(UnlockMethod.wait)
+                Text("Les deux").tag(UnlockMethod.both)
+            }
+            .pickerStyle(.segmented)
+
+            if settings.wrappedValue.method.requiresPhrase {
+                LabeledContent("Phrase") {
+                    HStack {
+                        TextField("Phrase", text: $phrase)
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                        Button("Enregistrer") { controller.setUnlockPhrase(phrase) }
+                            .disabled(phrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                      || phrase == controller.config.unlockPhrase)
+                    }
+                }
+            }
+
+            if settings.wrappedValue.method.requiresWait {
+                Picker("Attente", selection: settings.waitSeconds) {
+                    ForEach(UnlockSettings.waitChoices, id: \.self) { seconds in
+                        Text(seconds < 60 ? "\(seconds) secondes" : "\(seconds / 60) min").tag(seconds)
+                    }
+                }
+                Toggle("Allonger l'attente à chaque déblocage de la journée", isOn: settings.progressive)
+                Text(waitExample)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if locked {
+                Label("Modifiable uniquement quand rien n'est bloqué.", systemImage: "lock.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Déblocage")
+        } footer: {
+            Text("Ajoute un temps de réflexion avant de débloquer. Plus c'est long, moins on débloque par réflexe.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .disabled(locked)
+    }
+
+    /// "Attente : 5 s, puis 10 s, puis 15 s… (10 min max), remise à zéro chaque jour."
+    private var waitExample: String {
+        let s = settings.wrappedValue
+        guard s.progressive else { return "Toujours \(Format.seconds(s.waitDuration(unlocksToday: 0))) avant de débloquer." }
+        let steps = (0..<3).map { Format.seconds(s.waitDuration(unlocksToday: $0)) }
+        return "Attente : \(steps.joined(separator: ", puis ")), etc. (10 min max). Remise à zéro chaque jour."
+    }
+}
+
 private struct GeneralSettings: View {
     @Environment(BlockController.self) private var controller
     @State private var phrase = ""
@@ -670,26 +742,7 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
-            Section {
-                TextField("Phrase", text: $phrase)
-                    .disabled(controller.state.isBlocking)
-                HStack {
-                    if controller.state.isBlocking {
-                        Text("Modifiable uniquement quand rien n'est bloqué.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Enregistrer") { controller.setUnlockPhrase(phrase) }
-                        .disabled(controller.state.isBlocking
-                                  || phrase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                  || phrase == controller.config.unlockPhrase)
-                }
-            } header: {
-                Text("Phrase de déblocage")
-            } footer: {
-                Text("Plus elle est longue, plus le déblocage est réfléchi.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            UnlockSettingsSection(phrase: $phrase)
 
             ImportExportSection()
 
@@ -714,12 +767,34 @@ private struct GeneralSettings: View {
                 }
             }
 
-            Section("Chrome") {
-                LabeledContent("État") {
-                    Text(chromeStatusText)
-                        .foregroundStyle(controller.chromeStatus == .notAuthorized ? .orange : .secondary)
+            Section {
+                let installed = SupportedBrowser.installed
+                if installed.isEmpty {
+                    Text("Aucun navigateur compatible installé.").foregroundStyle(.secondary)
+                }
+                ForEach(installed, id: \.bundleID) { browser in
+                    let status = controller.browserStatuses[browser.bundleID] ?? .idle
+                    LabeledContent {
+                        Text(Self.statusText(status))
+                            .foregroundStyle(status == .notAuthorized ? .orange : .secondary)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(browser.name)
+                            if !browser.tested {
+                                Text("non testé")
+                                    .font(.caption)
+                                    .padding(.horizontal, 5).padding(.vertical, 1)
+                                    .background(.quaternary, in: Capsule())
+                            }
+                        }
+                    }
                 }
                 Button("Ouvrir les réglages d'automatisation") { SystemSettings.openAutomationPrivacy() }
+            } header: {
+                Text("Navigateurs")
+            } footer: {
+                Text("Sites bloqués dans Chrome, Vivaldi, Brave, Edge, Arc et Chromium. Safari et Firefox ne sont pas pilotables : ajoutez-les aux apps bloquées d'une règle.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
 
             Section("Fichiers") {
@@ -739,9 +814,9 @@ private struct GeneralSettings: View {
         .onAppear { phrase = controller.config.unlockPhrase }
     }
 
-    private var chromeStatusText: String {
-        switch controller.chromeStatus {
-        case .idle: "En attente (Chrome fermé ou aucun site bloqué)"
+    private static func statusText(_ status: BrowserBlocker.Status) -> String {
+        switch status {
+        case .idle: "En attente"
         case .watching: "Surveillance active"
         case .notAuthorized: "Autorisation refusée"
         case .error(let message): "Erreur : \(message)"
