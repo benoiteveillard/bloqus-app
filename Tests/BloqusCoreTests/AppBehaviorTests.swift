@@ -123,3 +123,29 @@ import Testing
         #expect(try ConfigStore.decoder.decode(BloqusConfig.self, from: data) == config)
     }
 }
+
+@Suite struct ImmediateBlockTests {
+    @Test func warnsOnlyWhenTheEditedRuleWouldBlockNow() {
+        var edited = rule("15:00", "18:00")
+        let config = BloqusConfig(rules: [edited])
+        // Modifiée pour commencer à 15:00 alors qu'il est 15:24 : blocage immédiat jusqu'à 18:00.
+        #expect(engine.immediateBlock(of: edited, in: config, at: date(16, 15, 24))?.end == date(16, 18))
+
+        // Créneau à venir (15:25) : pas de blocage immédiat.
+        edited.slots = [TimeSlot(start: TimeOfDay(hour: 15, minute: 25), end: TimeOfDay(hour: 18))]
+        #expect(engine.immediateBlock(of: edited, in: config, at: date(16, 15, 24)) == nil)
+
+        // Désactivée : jamais.
+        var disabled = rule("15:00", "18:00")
+        disabled.isEnabled = false
+        #expect(engine.immediateBlock(of: disabled, in: config, at: date(16, 15, 24)) == nil)
+    }
+
+    @Test func pausedRuleDoesNotWarn() {
+        let r = rule("15:00", "18:00")
+        var config = BloqusConfig(rules: [r])
+        config.pause(ruleID: r.id, until: date(16, 16))
+        #expect(engine.immediateBlock(of: r, in: config, at: date(16, 15, 30)) == nil)
+        #expect(engine.immediateBlock(of: r, in: config, at: date(16, 16, 30)) != nil)
+    }
+}

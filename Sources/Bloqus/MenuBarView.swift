@@ -7,6 +7,8 @@ struct MenuBarView: View {
     @Environment(\.openWindow) private var openWindow
     @State private var unlockingRuleID: UUID?
     @State private var isQuitting = false
+    /// Hauteur réelle de la zone centrale, mesurée (voir `MiddleHeightKey`).
+    @State private var middleHeight: CGFloat = 0
 
     private var state: BlockState { controller.state }
 
@@ -19,11 +21,18 @@ struct MenuBarView: View {
         VStack(alignment: .leading, spacing: 12) {
             header
 
-            ViewThatFits(in: .vertical) {
+            // Zone centrale à sa hauteur réelle ; elle ne défile qu'au-delà de la hauteur de l'écran.
+            // (ViewThatFits dans le panneau de la barre de menus choisissait la version défilante
+            // et lui donnait une hauteur nulle : les règles en cours disparaissaient.)
+            ScrollView {
                 middle
-                ScrollView { middle.padding(.trailing, 8) }
+                    .background(GeometryReader { proxy in
+                        Color.clear.preference(key: MiddleHeightKey.self, value: proxy.size.height)
+                    })
             }
-            .frame(maxHeight: maxMiddleHeight)
+            .frame(height: min(middleHeight, maxMiddleHeight))
+            .scrollDisabled(middleHeight <= maxMiddleHeight)
+            .onPreferenceChange(MiddleHeightKey.self) { middleHeight = $0 }
 
             if let upcoming = nextUpcoming {
                 Label("Prochain : \(upcoming.name), \(Format.dayTime(upcoming.date, now: state.date))",
@@ -179,6 +188,13 @@ struct MenuBarView: View {
     }
 }
 
+private struct MiddleHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 private struct ActiveRuleCard: View {
     @Environment(BlockController.self) private var controller
     let active: ActiveRule
@@ -247,7 +263,7 @@ private struct ActiveRuleCard: View {
 }
 
 /// Déblocage : phrase à recopier (collage refusé), compte à rebours, ou les deux selon les réglages.
-private struct UnlockView: View {
+struct UnlockView: View {
     enum Purpose { case unlock, quit }
 
     @Environment(BlockController.self) private var controller

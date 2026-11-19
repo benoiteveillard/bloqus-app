@@ -8,7 +8,9 @@ enum SettingsTab: Hashable {
 }
 
 struct SettingsView: View {
+    @Environment(BlockController.self) private var controller
     @State private var tab: SettingsTab = .rules
+    @State private var showQuitChallenge = false
 
     var body: some View {
         TabView(selection: $tab) {
@@ -26,6 +28,44 @@ struct SettingsView: View {
                 .tag(SettingsTab.general)
         }
         .frame(minWidth: 760, minHeight: 520)
+        // ⌘Q (ou « Quitter » venu d'ailleurs) pendant un blocage : épreuve de sortie.
+        .onAppear(perform: showQuitChallengeIfPending)
+        .onReceive(NotificationCenter.default.publisher(for: QuitRequest.notification)) { _ in
+            showQuitChallengeIfPending()
+        }
+        .onChange(of: controller.state.isBlocking) { _, blocking in
+            if !blocking { showQuitChallenge = false }
+        }
+        .sheet(isPresented: $showQuitChallenge) {
+            QuitChallengeSheet(onCancel: { showQuitChallenge = false })
+        }
+    }
+
+    private func showQuitChallengeIfPending() {
+        guard QuitRequest.pending else { return }
+        QuitRequest.pending = false
+        showQuitChallenge = true
+    }
+}
+
+/// Feuille affichée après ⌘Q pendant un blocage : même épreuve que « Quitter » dans le menu.
+private struct QuitChallengeSheet: View {
+    @Environment(BlockController.self) private var controller
+    let onCancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Quitter Bloqus ?", systemImage: "hourglass")
+                .font(.title2.weight(.semibold))
+            Text("Un blocage est en cours. Quitter Bloqus lève tous les blocages : il faut d'abord passer l'épreuve de déblocage.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            UnlockView(purpose: .quit, onCancel: onCancel, onConfirm: { _ in
+                controller.quitAfterChallenge()
+            })
+        }
+        .padding(24)
+        .frame(width: 420)
     }
 }
 
@@ -97,7 +137,8 @@ private struct RulesSettings: View {
                 ForEach(controller.config.rules) { rule in
                     RuleRow(rule: rule,
                             isActive: controller.state.activeRules.contains { $0.rule.id == rule.id },
-                            isLocked: controller.isLocked(rule.id))
+                            isLocked: controller.isLocked(rule.id),
+                            hasDraft: controller.hasDraft(rule.id))
                         .tag(rule.id)
                         .contextMenu {
                             Button("Dupliquer") { selection = controller.duplicateRule(rule.id) }
@@ -134,6 +175,7 @@ private struct RuleRow: View {
     let rule: Rule
     let isActive: Bool
     let isLocked: Bool
+    var hasDraft = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -144,9 +186,9 @@ private struct RuleRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(rule.name).lineLimit(1)
                     .foregroundStyle(rule.isEnabled ? .primary : .secondary)
-                Text(rule.isEnabled ? Format.schedule(rule) : "Désactivée")
+                Text(hasDraft ? "Modifications non enregistrées" : (rule.isEnabled ? Format.schedule(rule) : "Désactivée"))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(hasDraft ? Color.orange : .secondary)
                     .lineLimit(1)
             }
             Spacer()
@@ -166,17 +208,69 @@ private struct RuleEditor: View {
     let onDelete: () -> Void
 
     @State private var confirmingDelete = false
+    /// Plage qui bloquerait immédiatement si on enregistre : demande de confirmation.
+    @State private var immediateBlock: DateInterval?
 
     private var locked: Bool { controller.isLocked(ruleID) }
+    private var hasChanges: Bool { controller.hasDraft(ruleID) }
 
+    /// Les modifications vont dans un brouillon : rien n'est appliqué avant « Enregistrer ».
     private var rule: Binding<Rule> {
         Binding(
-            get: { controller.rule(id: ruleID) ?? Rule(name: "", days: [], start: TimeOfDay(hour: 0), end: TimeOfDay(hour: 0)) },
-            set: { controller.updateRule($0) }
+            get: { controller.draft(for: ruleID) ?? Rule(name: "", days: [], start: TimeOfDay(hour: 0), end: TimeOfDay(hour: 0)) },
+            set: { controller.setDraft($0) }
         )
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            form
+            if hasChanges {
+                Divider()
+                saveBar
+            }
+        }
+        .confirmationDialog(
+            "Cette règle va bloquer immédiatement",
+            isPresented: Binding(get: { immediateBlock != nil }, set: { if !$0 { immediateBlock = nil } })
+        ) {
+            Button("Enregistrer et bloquer") {
+                controller.saveDraft(ruleID)
+                immediateBlock = nil
+            }
+            Button("Continuer l'édition", role: .cancel) { immediateBlock = nil }
+        } message: {
+            if let window = immediateBlock {
+                Text("Avec ces horaires, « \(rule.wrappedValue.name) » est déjà dans son créneau : le blocage commencera tout de suite, jusqu'à \(Format.dayTime(window.end)), et la règle sera verrouillée.")
+            }
+        }
+    }
+
+    private var saveBar: some View {
+        HStack {
+            Label("Modifications non enregistrées", systemImage: "pencil.circle.fill")
+                .foregroundStyle(.orange)
+            Spacer()
+            Button("Annuler") { controller.discardDraft(ruleID) }
+                .keyboardShortcut(.cancelAction)
+            Button("Enregistrer", action: save)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut("s", modifiers: .command)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(.bar)
+    }
+
+    private func save() {
+        if let window = controller.immediateBlockIfSaved(ruleID) {
+            immediateBlock = window
+        } else {
+            controller.saveDraft(ruleID)
+        }
+    }
+
+    private var form: some View {
         Form {
             if locked {
                 Section {
@@ -239,7 +333,7 @@ private struct RuleEditor: View {
             .disabled(locked)
         }
         .formStyle(.grouped)
-        .confirmationDialog("Supprimer « \(rule.wrappedValue.name) » ?", isPresented: $confirmingDelete) {
+        .confirmationDialog("Supprimer « \(controller.rule(id: ruleID)?.name ?? "") » ?", isPresented: $confirmingDelete) {
             Button("Supprimer", role: .destructive, action: onDelete)
         } message: {
             Text("Cette action est définitive.")
@@ -701,8 +795,8 @@ private struct UnlockSettingsSection: View {
 
             if settings.wrappedValue.method.requiresWait {
                 Picker("Attente", selection: settings.waitSeconds) {
-                    ForEach(UnlockSettings.waitChoices, id: \.self) { seconds in
-                        Text(seconds < 60 ? "\(seconds) secondes" : "\(seconds / 60) min").tag(seconds)
+                    ForEach(waitOptions, id: \.self) { seconds in
+                        Text(Format.seconds(seconds)).tag(seconds)
                     }
                 }
                 Toggle("Allonger l'attente à chaque déblocage de la journée", isOn: settings.progressive)
@@ -723,6 +817,11 @@ private struct UnlockSettingsSection: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .disabled(locked)
+    }
+
+    /// Choix proposés, plus la valeur actuelle si elle a été mise à la main dans config.json (ex. 45 s).
+    private var waitOptions: [Int] {
+        Array(Set(UnlockSettings.waitChoices + [settings.wrappedValue.waitSeconds])).sorted()
     }
 
     /// "Attente : 5 s, puis 10 s, puis 15 s… (10 min max), remise à zéro chaque jour."
