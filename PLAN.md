@@ -8,7 +8,7 @@ Usage personnel, macOS uniquement, aucune donnée ne quitte la machine.
 | Sujet | Choix |
 |---|---|
 | Déblocage | Taper une phrase (collage interdit) → pause temporaire de la règle |
-| Navigateur | Chrome uniquement (pour l'instant) |
+| Navigateurs | Chrome au départ ; étendu à Vivaldi, Brave, Edge, Arc, Chromium |
 | Quitter l'app | Désactive tous les blocages (pas de mode strict) |
 
 Conséquence : **pas de service root ni de `/etc/hosts`**. Tout tourne dans l'app,

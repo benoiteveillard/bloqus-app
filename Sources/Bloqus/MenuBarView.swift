@@ -6,23 +6,97 @@ struct MenuBarView: View {
     @Environment(BlockController.self) private var controller
     @Environment(\.openWindow) private var openWindow
     @State private var unlockingRuleID: UUID?
+    @State private var isQuitting = false
 
     private var state: BlockState { controller.state }
+
+    /// Hauteur max de la zone centrale : au-delà, elle défile (plusieurs règles actives + bannières).
+    private var maxMiddleHeight: CGFloat {
+        max(240, (NSScreen.main?.visibleFrame.height ?? 800) - 260)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             header
 
+            ViewThatFits(in: .vertical) {
+                middle
+                ScrollView { middle.padding(.trailing, 8) }
+            }
+            .frame(maxHeight: maxMiddleHeight)
+
+            if let upcoming = nextUpcoming {
+                Label("Prochain : \(upcoming.name), \(Format.dayTime(upcoming.date, now: state.date))",
+                      systemImage: "clock")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+
+            Divider()
+
+            if isQuitting {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Quitter Bloqus lève tous les blocages.")
+                        .font(.body.weight(.semibold))
+                    UnlockView(purpose: .quit, onCancel: { isQuitting = false }, onConfirm: { _ in
+                        controller.quitAfterChallenge()
+                    })
+                }
+                .padding(12)
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+            } else {
+                HStack {
+                    Button("Réglages…") {
+                        openWindow(id: "settings")
+                        NSApp.activate(ignoringOtherApps: true)
+                    }
+                    Spacer()
+                    Button("Quitter") {
+                        if state.isBlocking {
+                            unlockingRuleID = nil
+                            isQuitting = true
+                        } else {
+                            controller.quitAfterChallenge()
+                        }
+                    }
+                    .help(state.isBlocking
+                          ? "Pendant un blocage, quitter demande la même épreuve que débloquer"
+                          : "Quitter Bloqus")
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 340)
+        // Fermer le menu annule le déblocage / la sortie en cours : le compte à rebours repart
+        // de zéro à la prochaine ouverture (SwiftUI peut garder la vue en vie menu fermé).
+        .onDisappear(perform: resetChallenges)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            resetChallenges()
+        }
+        .onChange(of: state.isBlocking) { _, blocking in
+            if !blocking { isQuitting = false }
+        }
+    }
+
+    private func resetChallenges() {
+        unlockingRuleID = nil
+        isQuitting = false
+    }
+
+    /// Bannières + règles en cours.
+    @ViewBuilder private var middle: some View {
+        VStack(alignment: .leading, spacing: 12) {
             if let error = controller.loadError ?? controller.saveError {
                 Banner(text: error, systemImage: "exclamationmark.triangle.fill", tint: .red)
             }
-            if controller.chromeStatus == .notAuthorized {
-                Banner(text: "Bloqus n'a pas l'autorisation de contrôler Chrome : les sites ne sont pas bloqués.",
-                       systemImage: "exclamationmark.triangle.fill", tint: .orange,
-                       action: ("Ouvrir les réglages", SystemSettings.openAutomationPrivacy))
-            }
-            if case .error(let message) = controller.chromeStatus {
-                Banner(text: "Chrome : \(message)", systemImage: "exclamationmark.triangle", tint: .orange)
+            ForEach(browserProblems, id: \.id) { problem in
+                if problem.notAuthorized {
+                    Banner(text: "Bloqus n'a pas l'autorisation de contrôler \(problem.name) : les sites n'y sont pas bloqués.",
+                           systemImage: "exclamationmark.triangle.fill", tint: .orange,
+                           action: ("Ouvrir les réglages", SystemSettings.openAutomationPrivacy))
+                } else {
+                    Banner(text: "\(problem.name) : \(problem.message)", systemImage: "exclamationmark.triangle", tint: .orange)
+                }
             }
 
             if state.activeRules.isEmpty {
@@ -37,7 +111,10 @@ struct MenuBarView: View {
                             active: active,
                             now: state.date,
                             isUnlocking: unlockingRuleID == active.rule.id,
-                            onUnlockTapped: { unlockingRuleID = active.rule.id },
+                            onUnlockTapped: {
+                                isQuitting = false
+                                unlockingRuleID = active.rule.id
+                            },
                             onCancel: { unlockingRuleID = nil },
                             onUnlock: { minutes in
                                 controller.pause(active, minutes: minutes)
@@ -48,28 +125,18 @@ struct MenuBarView: View {
                     }
                 }
             }
+        }
+    }
 
-            if let upcoming = nextUpcoming {
-                Label("Prochain : \(upcoming.name), \(Format.dayTime(upcoming.date, now: state.date))",
-                      systemImage: "clock")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-
-            Divider()
-
-            HStack {
-                Button("Réglages…") {
-                    openWindow(id: "settings")
-                    NSApp.activate(ignoringOtherApps: true)
-                }
-                Spacer()
-                Button("Quitter") { NSApp.terminate(nil) }
-                    .help("Quitter Bloqus lève tous les blocages")
+    /// Navigateurs sans autorisation ou en erreur.
+    private var browserProblems: [(id: String, name: String, notAuthorized: Bool, message: String)] {
+        controller.browserStatuses.sorted { $0.key < $1.key }.compactMap { id, status in
+            switch status {
+            case .notAuthorized: (id, SupportedBrowser.named(id), true, "")
+            case .error(let message): (id, SupportedBrowser.named(id), false, message)
+            case .idle, .watching: nil
             }
         }
-        .padding(16)
-        .frame(width: 340)
     }
 
     private var header: some View {
@@ -148,7 +215,7 @@ private struct ActiveRuleCard: View {
                     Button("Reprendre", action: onResume)
                 }
             } else if isUnlocking {
-                UnlockView(active: active, onCancel: onCancel, onUnlock: onUnlock)
+                UnlockView(onCancel: onCancel, onConfirm: onUnlock)
             } else {
                 HStack {
                     Text("Reste \(Format.remaining(until: active.window.end, now: now))")
@@ -179,96 +246,167 @@ private struct ActiveRuleCard: View {
     }
 }
 
-/// Saisie de la phrase de déblocage (collage refusé).
+/// Déblocage : phrase à recopier (collage refusé), compte à rebours, ou les deux selon les réglages.
 private struct UnlockView: View {
+    enum Purpose { case unlock, quit }
+
     @Environment(BlockController.self) private var controller
-    let active: ActiveRule
+    var purpose: Purpose = .unlock
     let onCancel: () -> Void
-    let onUnlock: (Int?) -> Void
+    /// Appelé avec la durée de pause choisie (nil = fin du créneau ; ignorée pour « quitter »).
+    let onConfirm: (Int?) -> Void
 
     @State private var typed = ""
     @State private var minutes: Int? = 15
     @State private var pasteRefused = false
+    /// Attente fixée à l'ouverture (et non recalculée en cours de route).
+    @State private var requiredWait = 0
+    @State private var startedAt = Date()
     @FocusState private var focused: Bool
 
+    private var settings: UnlockSettings { controller.config.unlock }
+    private var confirmTitle: String { purpose == .quit ? "Quitter Bloqus" : "Débloquer" }
     private var phrase: String { controller.config.unlockPhrase }
-    private var isValid: Bool { UnlockChallenge.isSatisfied(typed: typed, phrase: phrase) }
+    private var phraseOK: Bool {
+        !settings.method.requiresPhrase || UnlockChallenge.isSatisfied(typed: typed, phrase: phrase)
+    }
+
+    private func remaining(at now: Date) -> Int {
+        max(0, requiredWait - Int(now.timeIntervalSince(startedAt)))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Recopiez la phrase pour débloquer :")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text("« \(phrase) »")
-                .font(.callout.italic())
-                .textSelection(.disabled)
-                .fixedSize(horizontal: false, vertical: true)
+        // Rafraîchi chaque seconde pour le compte à rebours.
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let remaining = remaining(at: context.date)
+            let canUnlock = phraseOK && remaining == 0
 
-            // TextEditor (et non TextField axis: .vertical, qui s'affiche avec une hauteur
-            // nulle dans le panneau de la barre de menus) : le texte revient à la ligne.
-            ZStack(alignment: .topLeading) {
-                TextEditor(text: $typed)
-                    .font(.body)
-                    .scrollContentBackground(.hidden)
-                    .autocorrectionDisabled()
-                    .focused($focused)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 6)
-                if typed.isEmpty {
-                    Text("Tapez la phrase ici")
-                        .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
-                        .allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: 8) {
+                if settings.method.requiresPhrase {
+                    phraseInput(canUnlock: canUnlock)
                 }
-            }
-            .frame(height: 64)
-            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(focused ? Color.accentColor.opacity(0.7) : Color.secondary.opacity(0.3),
-                                  lineWidth: focused ? 2 : 1)
-            )
-            .onChange(of: typed) { old, new in
-                // Entrée ne crée pas de nouvelle ligne : elle valide si la phrase est juste.
-                if new.contains("\n") {
-                    typed = new.replacingOccurrences(of: "\n", with: "")
-                    if isValid { onUnlock(minutes) }
-                    return
+                if settings.method.requiresWait {
+                    WaitProgress(remaining: remaining, total: requiredWait,
+                                 unlocksToday: controller.stats.day(context.date).unlocks,
+                                 progressive: settings.progressive)
                 }
-                if !UnlockChallenge.isPlausiblyTyped(previous: old, new: new) {
-                    typed = old
-                    pasteRefused = true
+
+                if purpose == .unlock {
+                    Picker("Durée du déblocage", selection: $minutes) {
+                        Text("5 min").tag(Int?.some(5))
+                        Text("15 min").tag(Int?.some(15))
+                        Text("30 min").tag(Int?.some(30))
+                        Text("Fin du créneau").tag(Int?.none)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .accessibilityLabel("Durée du déblocage")
                 }
-            }
 
-            if pasteRefused {
-                Text("Le collage est désactivé : tapez la phrase.")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
-
-            Picker("Durée", selection: $minutes) {
-                Text("5 min").tag(Int?.some(5))
-                Text("15 min").tag(Int?.some(15))
-                Text("30 min").tag(Int?.some(30))
-                Text("Fin du créneau").tag(Int?.none)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-
-            HStack {
-                Button("Annuler", action: onCancel)
-                Spacer()
-                Button("Débloquer") { onUnlock(minutes) }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!isValid)
+                HStack {
+                    Button("Annuler", action: onCancel)
+                    Spacer()
+                    Button(remaining > 0 ? "\(confirmTitle) (\(remaining) s)" : confirmTitle) { onConfirm(minutes) }
+                        .keyboardShortcut(.defaultAction)
+                        .monospacedDigit()
+                        .disabled(!canUnlock)
+                }
             }
         }
         .onAppear {
+            requiredWait = settings.waitDuration(unlocksToday: controller.stats.day(Date()).unlocks)
+            startedAt = Date()
+            guard settings.method.requiresPhrase else { return }
             // Bloqus n'a pas d'icône dans le Dock : il faut l'activer pour que le panneau reçoive le clavier.
             NSApp.activate(ignoringOtherApps: true)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { focused = true }
+        }
+    }
+
+    @ViewBuilder
+    private func phraseInput(canUnlock: Bool) -> some View {
+        Text(purpose == .quit ? "Recopiez la phrase pour quitter :" : "Recopiez la phrase pour débloquer :")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        Text("« \(phrase) »")
+            .font(.callout.italic())
+            .textSelection(.disabled)
+            .fixedSize(horizontal: false, vertical: true)
+
+        // TextEditor (et non TextField axis: .vertical, qui s'affiche avec une hauteur
+        // nulle dans le panneau de la barre de menus) : le texte revient à la ligne.
+        ZStack(alignment: .topLeading) {
+            TextEditor(text: $typed)
+                .font(.body)
+                .scrollContentBackground(.hidden)
+                .autocorrectionDisabled()
+                .focused($focused)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 6)
+            if typed.isEmpty {
+                Text("Tapez la phrase ici")
+                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(height: 64)
+        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(focused ? Color.accentColor.opacity(0.7) : Color.secondary.opacity(0.3),
+                              lineWidth: focused ? 2 : 1)
+        )
+        .onChange(of: typed) { old, new in
+            // Entrée ne crée pas de nouvelle ligne : elle valide si tout est prêt.
+            if new.contains("\n") {
+                typed = new.replacingOccurrences(of: "\n", with: "")
+                if canUnlock { onConfirm(minutes) }
+                return
+            }
+            if !UnlockChallenge.isPlausiblyTyped(previous: old, new: new) {
+                typed = old
+                pasteRefused = true
+            } else if new.count > old.count {
+                pasteRefused = false
+            }
+        }
+
+        if pasteRefused {
+            Text("Le collage est désactivé : tapez la phrase.")
+                .font(.caption)
+                .foregroundStyle(.orange)
+        }
+    }
+}
+
+/// Compte à rebours avant de pouvoir débloquer.
+private struct WaitProgress: View {
+    let remaining: Int
+    let total: Int
+    let unlocksToday: Int
+    let progressive: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label(remaining > 0 ? "Patientez \(remaining) s" : "Vous pouvez débloquer",
+                      systemImage: remaining > 0 ? "hourglass" : "checkmark.circle")
+                    .font(.callout.weight(.medium))
+                    .monospacedDigit()
+                Spacer()
+                if progressive && unlocksToday > 0 {
+                    Text("\(unlocksToday + 1)e déblocage aujourd'hui")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            ProgressView(value: Double(total - remaining), total: Double(max(total, 1)))
+                .animation(.linear(duration: 1), value: remaining)
+            Text("Fermer ce menu remet le compte à rebours à zéro.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

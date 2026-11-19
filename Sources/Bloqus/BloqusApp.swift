@@ -45,6 +45,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         termSource = source
     }
 
+    /// Pendant un blocage, on ne quitte qu'après l'épreuve (phrase / attente) du menu.
+    /// Une demande « Quitter » venue d'ailleurs (Moniteur d'activité, AppleScript…) est refusée,
+    /// sauf déconnexion, redémarrage ou extinction : on ne bloque jamais ceux-là.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated {
+            let controller = BlockController.shared
+            if controller.quitAuthorized || !controller.state.isBlocking || Self.isSystemSessionEnding {
+                return .terminateNow
+            }
+            return .terminateCancel
+        }
+    }
+
+    /// Vrai si la demande de fermeture vient d'une déconnexion, d'un redémarrage ou d'une extinction.
+    private static var isSystemSessionEnding: Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent,
+              event.eventClass == AEEventClass(kCoreEventClass),
+              event.eventID == AEEventID(kAEQuitApplication)
+        else { return false }
+        guard let reason = event.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason))?.enumCodeValue else {
+            return false
+        }
+        let sessionEnding: [OSType] = [OSType(kAELogOut), OSType(kAEReallyLogOut), OSType(kAEShowRestartDialog),
+                                       OSType(kAEShowShutdownDialog), OSType(kAERestart), OSType(kAEShutDown)]
+        return sessionEnding.contains(reason)
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { BlockController.shared.saveStats() }
     }

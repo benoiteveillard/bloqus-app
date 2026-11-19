@@ -3,7 +3,7 @@ import BloqusCore
 import Observation
 
 /// Cœur de l'app : tient la config, recalcule l'état chaque seconde
-/// et pilote les bloqueurs (apps + Chrome).
+/// et pilote les bloqueurs (apps + navigateurs).
 @MainActor @Observable
 final class BlockController {
     static let shared = BlockController()
@@ -12,13 +12,16 @@ final class BlockController {
     private(set) var state: BlockState
     private(set) var loadError: String?
     private(set) var saveError: String?
-    private(set) var chromeStatus: ChromeBlocker.Status = .idle
+    /// État de surveillance par navigateur (bundle id).
+    private(set) var browserStatuses: [String: BrowserBlocker.Status] = [:]
     private(set) var stats: StatsLog
 
     @ObservationIgnored let store = ConfigStore()
     @ObservationIgnored let engine = ScheduleEngine()
     @ObservationIgnored private let appBlocker = AppBlocker()
-    @ObservationIgnored private let chromeBlocker = ChromeBlocker()
+    @ObservationIgnored private let browserBlocker = BrowserBlocker()
+    /// Passé à vrai une fois l'épreuve de sortie réussie (voir AppDelegate.applicationShouldTerminate).
+    @ObservationIgnored private(set) var quitAuthorized = false
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var fileDate: Date?
     @ObservationIgnored private var started = false
@@ -56,12 +59,12 @@ final class BlockController {
         }
         appBlocker.start()
 
-        chromeBlocker.onRedirect = { [weak self] host in
+        browserBlocker.onRedirect = { [weak self] host in
             self?.recordStats { $0.recordBlockedSite(host, at: Date()) }
         }
-        chromeBlocker.onStatus = { [weak self] status in
-            guard let self, self.chromeStatus != status else { return }
-            self.chromeStatus = status
+        browserBlocker.onStatus = { [weak self] statuses in
+            guard let self, self.browserStatuses != statuses else { return }
+            self.browserStatuses = statuses
         }
 
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
@@ -107,7 +110,7 @@ final class BlockController {
         if forceSweep || appsChanged {
             appBlocker.sweep()
         }
-        chromeBlocker.enforce(state, blockPage: BlockedPage.url)
+        browserBlocker.enforce(state, blockPage: BlockedPage.url)
     }
 
     // MARK: - Actions
@@ -199,6 +202,17 @@ final class BlockController {
         }
     }
 
+    /// Quitter pendant un blocage : compté comme un déblocage (allonge l'attente suivante,
+    /// casse la série), puis l'app se ferme.
+    func quitAfterChallenge() {
+        if state.isBlocking {
+            recordStats { $0.recordUnlock(seconds: 0, at: Date()) }
+        }
+        saveStats()
+        quitAuthorized = true
+        NSApp.terminate(nil)
+    }
+
     // MARK: Import / export
 
     @discardableResult
@@ -233,6 +247,11 @@ final class BlockController {
 
     func resume(_ ruleID: UUID) {
         mutate { $0.resume(ruleID: ruleID) }
+    }
+
+    func setUnlockSettings(_ settings: UnlockSettings) {
+        guard !state.isBlocking, settings != config.unlock else { return }
+        mutate { $0.unlock = settings }
     }
 
     func setUnlockPhrase(_ phrase: String) {

@@ -82,7 +82,7 @@ struct StatsSettings: View {
                     }
                 }
 
-                Text("Une tentative = une app bloquée à l'ouverture (au plus une fois toutes les 20 s) ou un onglet Chrome redirigé. La série compte les jours avec un blocage actif et sans aucun déblocage.")
+                Text("Une tentative = une app bloquée à l'ouverture (au plus une fois toutes les 20 s) ou un onglet de navigateur redirigé. La série compte les jours avec un blocage actif et sans aucun déblocage.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

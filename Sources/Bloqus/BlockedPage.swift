@@ -1,7 +1,7 @@
 import Foundation
 import BloqusCore
 
-/// Page affichée à la place d'un site bloqué dans Chrome.
+/// Page affichée à la place d'un site bloqué dans un navigateur.
 /// Écrite à côté de la config à chaque lancement (toujours à jour avec l'app).
 enum BlockedPage {
     static var url: URL {
