@@ -11,8 +11,39 @@ struct SettingsView: View {
     @Environment(BlockController.self) private var controller
     @State private var tab: SettingsTab = .rules
     @State private var showQuitChallenge = false
+    /// Règle dont on passe l'épreuve de déblocage (feuille).
+    @State private var unlockingRuleID: UUID?
 
     var body: some View {
+        VStack(spacing: 0) {
+            if !controller.state.activeRules.isEmpty {
+                ActiveBlocksBar(onUnlock: { unlockingRuleID = $0 })
+                Divider()
+            }
+            tabs
+        }
+        .environment(\.requestUnlock, { unlockingRuleID = $0 })
+        .frame(minWidth: 760, minHeight: 520)
+        // ⌘Q (ou « Quitter » venu d'ailleurs) pendant un blocage : épreuve de sortie.
+        .onAppear(perform: showQuitChallengeIfPending)
+        .onReceive(NotificationCenter.default.publisher(for: QuitRequest.notification)) { _ in
+            showQuitChallengeIfPending()
+        }
+        .onChange(of: controller.state.isBlocking) { _, blocking in
+            if !blocking { showQuitChallenge = false }
+        }
+        .sheet(isPresented: $showQuitChallenge) {
+            QuitChallengeSheet(onCancel: { showQuitChallenge = false })
+        }
+        .sheet(item: Binding(
+            get: { unlockingRuleID.map(UnlockTarget.init) },
+            set: { unlockingRuleID = $0?.id }
+        )) { target in
+            UnlockRuleSheet(ruleID: target.id, onClose: { unlockingRuleID = nil })
+        }
+    }
+
+    private var tabs: some View {
         TabView(selection: $tab) {
             RulesSettings(openGroups: { tab = .groups })
                 .tabItem { Label("Règles", systemImage: "list.bullet") }
@@ -26,18 +57,6 @@ struct SettingsView: View {
             GeneralSettings()
                 .tabItem { Label("Général", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
-        }
-        .frame(minWidth: 760, minHeight: 520)
-        // ⌘Q (ou « Quitter » venu d'ailleurs) pendant un blocage : épreuve de sortie.
-        .onAppear(perform: showQuitChallengeIfPending)
-        .onReceive(NotificationCenter.default.publisher(for: QuitRequest.notification)) { _ in
-            showQuitChallengeIfPending()
-        }
-        .onChange(of: controller.state.isBlocking) { _, blocking in
-            if !blocking { showQuitChallenge = false }
-        }
-        .sheet(isPresented: $showQuitChallenge) {
-            QuitChallengeSheet(onCancel: { showQuitChallenge = false })
         }
     }
 
@@ -63,6 +82,96 @@ private struct QuitChallengeSheet: View {
             UnlockView(purpose: .quit, onCancel: onCancel, onConfirm: { _ in
                 controller.quitAfterChallenge()
             })
+        }
+        .padding(24)
+        .frame(width: 420)
+    }
+}
+
+// MARK: - Blocages en cours (déblocage depuis la fenêtre)
+
+/// Demande d'ouverture de l'épreuve de déblocage pour une règle, depuis n'importe quel onglet.
+private struct RequestUnlockKey: EnvironmentKey {
+    static let defaultValue: (UUID) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    var requestUnlock: (UUID) -> Void {
+        get { self[RequestUnlockKey.self] }
+        set { self[RequestUnlockKey.self] = newValue }
+    }
+}
+
+private struct UnlockTarget: Identifiable {
+    let id: UUID
+}
+
+/// Bandeau en haut de la fenêtre, sur tous les onglets : une ligne par règle en cours.
+private struct ActiveBlocksBar: View {
+    @Environment(BlockController.self) private var controller
+    let onUnlock: (UUID) -> Void
+
+    var body: some View {
+        let now = controller.state.date
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(controller.state.activeRules, id: \.rule.id) { active in
+                HStack(spacing: 10) {
+                    Image(systemName: active.pausedUntil == nil ? "lock.fill" : "pause.circle.fill")
+                        .foregroundStyle(active.pausedUntil == nil ? Color.accentColor : .orange)
+                        .frame(width: 18)
+                    Text(active.rule.name).fontWeight(.semibold)
+                    if let paused = active.pausedUntil {
+                        Text("En pause encore \(Format.remaining(until: paused, now: now))")
+                            .foregroundStyle(.orange)
+                            .monospacedDigit()
+                        Spacer()
+                        Button("Reprendre") { controller.resume(active.rule.id) }
+                    } else {
+                        Text("jusqu'à \(Format.dayTime(active.window.end, now: now)) · reste \(Format.remaining(until: active.window.end, now: now))")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                        Spacer()
+                        Button("Débloquer…") { onUnlock(active.rule.id) }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.accentColor.opacity(0.08))
+    }
+}
+
+/// Même épreuve que dans la barre de menus, dans une feuille.
+private struct UnlockRuleSheet: View {
+    @Environment(BlockController.self) private var controller
+    let ruleID: UUID
+    let onClose: () -> Void
+
+    private var active: ActiveRule? {
+        controller.state.activeRules.first { $0.rule.id == ruleID && $0.pausedUntil == nil }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let active {
+                Label("Débloquer « \(active.rule.name) » ?", systemImage: "hourglass")
+                    .font(.title2.weight(.semibold))
+                Text("Blocage jusqu'à \(Format.dayTime(active.window.end, now: controller.state.date)). Le déblocage met la règle en pause : elle reprend toute seule ensuite.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                UnlockView(onCancel: onClose, onConfirm: { minutes in
+                    controller.pause(active, minutes: minutes)
+                    onClose()
+                })
+            } else {
+                Text("Cette règle n'est plus en cours.")
+                HStack {
+                    Spacer()
+                    Button("Fermer", action: onClose).keyboardShortcut(.defaultAction)
+                }
+            }
         }
         .padding(24)
         .frame(width: 420)
@@ -211,6 +320,8 @@ private struct RuleEditor: View {
     /// Plage qui bloquerait immédiatement si on enregistre : demande de confirmation.
     @State private var immediateBlock: DateInterval?
 
+    @Environment(\.requestUnlock) private var requestUnlock
+
     private var locked: Bool { controller.isLocked(ruleID) }
     private var hasChanges: Bool { controller.hasDraft(ruleID) }
 
@@ -274,9 +385,13 @@ private struct RuleEditor: View {
         Form {
             if locked {
                 Section {
-                    Label("Cette règle est en cours. Débloquez-la depuis la barre de menus pour la modifier.",
-                          systemImage: "lock.fill")
-                        .foregroundStyle(.secondary)
+                    HStack {
+                        Label("Cette règle est en cours : débloquez-la pour la modifier.",
+                              systemImage: "lock.fill")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Débloquer…") { requestUnlock(ruleID) }
+                    }
                 }
             }
 
