@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version de Swift
+        run: swift --version
+
+      - name: Compilation
+        run: swift build
+
+      - name: Tests
+        run: ./scripts/test.sh
+
+      - name: Assemblage de l'app (signature ad hoc)
+        run: ./scripts/build-app.sh

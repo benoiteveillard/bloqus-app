@@ -1,0 +1,38 @@
+name: Bug
+description: Quelque chose ne fonctionne pas comme prévu
+labels: [bug]
+body:
+  - type: textarea
+    id: probleme
+    attributes:
+      label: Ce qui se passe
+      description: Ce que vous avez observé, et ce que vous attendiez.
+    validations:
+      required: true
+  - type: textarea
+    id: etapes
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: |
+        1. Créer une règle…
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: Version de macOS
+      placeholder: "15.2"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version de Bloqus ou commit
+      placeholder: "0.1.0, ou le hash du commit"
+  - type: textarea
+    id: config
+    attributes:
+      label: Règle concernée (facultatif)
+      description: Extrait de config.json, sans données personnelles.
+      render: json

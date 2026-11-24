@@ -1,5 +1,9 @@
 # Bloqus
 
+[![CI](https://github.com/benoiteveillard/bloqus-app/actions/workflows/ci.yml/badge.svg)](https://github.com/benoiteveillard/bloqus-app/actions/workflows/ci.yml)
+[![Licence : GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-blue.svg)](LICENSE)
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-lightgrey.svg)
+
 Bloqueur d'apps et de sites pour macOS, par créneaux horaires. Tout reste sur votre Mac :
 aucun compte, aucun serveur, aucune donnée envoyée.
 
@@ -18,7 +22,7 @@ recopier une phrase, attendre, ou les deux.
   vers une page « Pas maintenant ».
 - **Déblocage** au choix : phrase à recopier (collage refusé), attente (éventuellement
   progressive : 5 s, 10 s, 15 s… dans la journée), ou les deux. Pause de 5, 15, 30 min ou
-  jusqu'à la fin du créneau.
+  jusqu'à la fin du créneau. Depuis la barre de menus ou la fenêtre de réglages.
 - **Verrouillage** : pendant un blocage, impossible de modifier ou supprimer la règle, ses
   groupes ou les réglages de déblocage. Quitter Bloqus demande la même épreuve que débloquer.
 - **Statistiques** locales : temps protégé, tentatives bloquées, déblocages, série de jours
@@ -60,7 +64,7 @@ Prérequis : macOS 14 ou plus récent, et les outils en ligne de commande d'Appl
 (`xcode-select --install`). Xcode n'est pas nécessaire.
 
 ```bash
-git clone <ce dépôt>
+git clone https://github.com/benoiteveillard/bloqus-app.git
 cd bloqus-app
 ```
 
@@ -115,4 +119,18 @@ swift scripts/make-icon.swift && iconutil -c icns Resources/AppIcon.iconset -o R
 `BLOQUS_CONFIG=/chemin/config.json` permet de lancer l'app ou `bloqusctl` sur une config
 de test sans toucher à la vôtre.
 
-Le plan technique et l'historique des choix sont dans [PLAN.md](PLAN.md).
+Le fonctionnement interne et les choix techniques sont décrits dans
+[ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Contribuer
+
+Les retours et contributions sont bienvenus, en particulier pour tester Bloqus avec
+Vivaldi, Brave, Edge ou Arc. Voir [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licence
+
+Copyright © 2026 Benoît Eveillard.
+
+Bloqus est un logiciel libre distribué sous licence
+[GNU GPL v3.0](LICENSE) : vous pouvez l'utiliser, l'étudier, le modifier et le
+redistribuer, à condition que les versions redistribuées restent sous la même licence.

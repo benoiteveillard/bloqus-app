@@ -1,0 +1,38 @@
+name: Test d'un navigateur
+description: Dire si le blocage des sites fonctionne avec votre navigateur
+labels: [navigateur]
+body:
+  - type: dropdown
+    id: navigateur
+    attributes:
+      label: Navigateur
+      options:
+        - Vivaldi
+        - Brave
+        - Microsoft Edge
+        - Arc
+        - Chromium
+        - Autre
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version du navigateur
+    validations:
+      required: true
+  - type: dropdown
+    id: resultat
+    attributes:
+      label: Résultat
+      options:
+        - Fonctionne (les onglets sont redirigés)
+        - Fonctionne en partie
+        - Ne fonctionne pas
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Détails
+      description: Autorisation demandée par macOS ? Message affiché dans Réglages › Général › Navigateurs ?
