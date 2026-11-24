@@ -10,17 +10,18 @@ struct BloqusApp: App {
         MenuBarExtra {
             MenuBarView()
                 .environment(controller)
+                .tint(.bloqus)
         } label: {
             MenuBarLabel()
                 .environment(controller)
         }
         .menuBarExtraStyle(.window)
 
-        Window("Réglages Bloqus", id: "settings") {
+        Window("Bloqus", id: "settings") {
             SettingsView()
                 .environment(controller)
         }
-        .defaultSize(width: 820, height: 560)
+        .defaultSize(width: 1140, height: 720)
         .windowResizability(.contentMinSize)
     }
 }
@@ -31,11 +32,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         launchedAtLogin = Self.isLoginLaunch
+        _ = AppLanguage.atLaunch // fige la langue de ce lancement
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Pas d'icône dans le Dock (aussi déclaré via LSUIElement dans le bundle).
         NSApp.setActivationPolicy(.accessory)
+        #if DEBUG
+        if let directory = Snapshot.directory {
+            MainActor.assumeIsolated { Snapshot.run(to: directory) }
+            return
+        }
+        #endif
         MainActor.assumeIsolated { BlockController.shared.start() }
 
         // Lancé à la main (Spotlight, Finder, Launchpad) : on montre les Réglages.
@@ -140,8 +148,9 @@ struct MenuBarLabel: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Image(systemName: controller.state.isBlocking ? "lock.fill" : "lock.open")
-            .accessibilityLabel(controller.state.isBlocking ? "Bloqus : blocage actif" : "Bloqus : rien n'est bloqué")
+        Image(systemName: controller.state.isBlocking ? "hourglass.tophalf.filled" : "hourglass")
+            .accessibilityLabel(controller.state.isBlocking ? String(localized: "Bloqus : blocage actif")
+                                                            : String(localized: "Bloqus : rien n'est bloqué"))
             .onAppear(perform: openSettingsIfPending)
             .onReceive(NotificationCenter.default.publisher(for: SettingsOpener.notification)) { _ in
                 openSettingsIfPending()

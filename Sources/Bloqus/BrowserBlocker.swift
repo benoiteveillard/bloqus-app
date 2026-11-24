@@ -120,7 +120,7 @@ final class BrowserBlocker: @unchecked Sendable {
                 return {}
                 """)
         }
-        guard let script = listScripts[id] else { return .error("Script invalide") }
+        guard let script = listScripts[id] else { return .error(String(localized: "Script invalide")) }
 
         var errorInfo: NSDictionary?
         let windows = script.executeAndReturnError(&errorInfo)
@@ -182,7 +182,7 @@ final class BrowserBlocker: @unchecked Sendable {
         case -1743: return .notAuthorized
         case -600, -609, -1728: return .watching // navigateur en cours de fermeture / fenêtre disparue
         default:
-            let message = errorInfo[NSAppleScript.errorMessage] as? String ?? "erreur \(code)"
+            let message = errorInfo[NSAppleScript.errorMessage] as? String ?? String(localized: "erreur \(code)")
             return .error(message)
         }
     }

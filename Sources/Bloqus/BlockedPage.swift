@@ -17,13 +17,50 @@ enum BlockedPage {
         }
     }
 
-    private static let html = """
+    /// Textes de la page, dans la langue de l'app (échappés pour HTML et JavaScript).
+    private static var html: String {
+        let t = (
+            lang: AppLanguage.running == "en" ? "en" : "fr",
+            title: String(localized: "Bloqué — Bloqus"),
+            heading: String(localized: "Pas maintenant."),
+            thisSite: String(localized: "Ce site"),
+            isBlocked: String(localized: "est bloqué pour l'instant."),
+            rule: String(localized: "Règle"),
+            until: String(localized: "Jusqu'à"),
+            requested: String(localized: "Adresse demandée : "),
+            blockedSuffix: String(localized: " — bloqué")
+        )
+        return template
+            .replacingOccurrences(of: "{{lang}}", with: t.lang)
+            .replacingOccurrences(of: "{{title}}", with: escapeHTML(t.title))
+            .replacingOccurrences(of: "{{heading}}", with: escapeHTML(t.heading))
+            .replacingOccurrences(of: "{{thisSite}}", with: escapeHTML(t.thisSite))
+            .replacingOccurrences(of: "{{isBlocked}}", with: escapeHTML(t.isBlocked))
+            .replacingOccurrences(of: "{{rule}}", with: escapeHTML(t.rule))
+            .replacingOccurrences(of: "{{until}}", with: escapeHTML(t.until))
+            .replacingOccurrences(of: "{{requestedJS}}", with: jsString(t.requested))
+            .replacingOccurrences(of: "{{blockedSuffixJS}}", with: jsString(t.blockedSuffix))
+    }
+
+    private static func escapeHTML(_ s: String) -> String {
+        s.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+    }
+
+    /// Littéral de chaîne JavaScript (guillemets compris).
+    private static func jsString(_ s: String) -> String {
+        let data = try? JSONEncoder().encode(s)
+        return data.flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
+    }
+
+    private static let template = """
     <!doctype html>
-    <html lang="fr">
+    <html lang="{{lang}}">
     <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Bloqué — Bloqus</title>
+    <title>{{title}}</title>
     <style>
       :root { --bg: #f6f5f2; --fg: #1d1d1f; --muted: #6e6e73; --accent: #c2410c; --card: #ffffff; --line: #e5e3de; }
       @media (prefers-color-scheme: dark) {
@@ -53,11 +90,11 @@ enum BlockedPage {
              stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/>
              <path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
       </div>
-      <h1>Pas maintenant.</h1>
-      <p><span class="site" id="site">Ce site</span> est bloqué pour l'instant.</p>
+      <h1>{{heading}}</h1>
+      <p><span class="site" id="site">{{thisSite}}</span> {{isBlocked}}</p>
       <div class="card">
-        <div class="row"><span>Règle</span><strong id="rule">—</strong></div>
-        <div class="row"><span>Jusqu'à</span><strong id="until">—</strong></div>
+        <div class="row"><span>{{rule}}</span><strong id="rule">—</strong></div>
+        <div class="row"><span>{{until}}</span><strong id="until">—</strong></div>
       </div>
       <p class="from" id="from"></p>
     </main>
@@ -67,8 +104,8 @@ enum BlockedPage {
       set("site", q.get("site"));
       set("rule", q.get("rule"));
       set("until", q.get("until"));
-      if (q.get("from")) set("from", "Adresse demandée : " + q.get("from"));
-      if (q.get("site")) document.title = q.get("site") + " — bloqué";
+      if (q.get("from")) set("from", {{requestedJS}} + q.get("from"));
+      if (q.get("site")) document.title = q.get("site") + {{blockedSuffixJS}};
     </script>
     </body>
     </html>

@@ -16,9 +16,9 @@ enum Notifier {
     static func notifyBlocked(name: String, rule: ActiveRule?) {
         guard available else { return }
         let content = UNMutableNotificationContent()
-        content.title = "\(name) est bloqué"
+        content.title = String(localized: "\(name) est bloqué")
         if let rule {
-            content.body = "Règle « \(rule.rule.name) » jusqu'à \(Format.dayTime(rule.window.end))."
+            content.body = String(localized: "Règle « \(rule.rule.name) » jusqu'à \(Format.dayTime(rule.window.end)).")
         }
         let request = UNNotificationRequest(identifier: "blocked-\(name)", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
@@ -89,14 +89,14 @@ enum Format {
 
     private static let dayTimeFormatter: DateFormatter = {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "fr_FR")
+        f.locale = AppLanguage.effectiveLocale
         f.dateFormat = "EEE HH:mm"
         return f
     }()
 
     static func time(_ date: Date) -> String { timeFormatter.string(from: date) }
 
-    /// "14:30" si c'est aujourd'hui, sinon "lun. 09:00".
+    /// "14:30" si c'est aujourd'hui, sinon "lun. 09:00" / "Mon 09:00".
     static func dayTime(_ date: Date, now: Date = Date()) -> String {
         Calendar.current.isDate(date, inSameDayAs: now) ? time(date) : dayTimeFormatter.string(from: date)
     }
@@ -104,47 +104,57 @@ enum Format {
     /// "1 h 05", "12 min", "40 s".
     static func remaining(until date: Date, now: Date = Date()) -> String {
         let seconds = max(0, Int(date.timeIntervalSince(now)))
-        if seconds < 60 { return "\(seconds) s" }
+        if seconds < 60 { return String(localized: "\(seconds) s") }
         let minutes = (seconds + 59) / 60
-        if minutes < 60 { return "\(minutes) min" }
-        return String(format: "%d h %02d", minutes / 60, minutes % 60)
+        return minutesText(minutes)
     }
 
     /// "45 s", "2 min", "1 min 30".
     static func seconds(_ value: Int) -> String {
-        if value < 60 { return "\(value) s" }
-        return value % 60 == 0 ? "\(value / 60) min" : "\(value / 60) min \(String(format: "%02d", value % 60))"
+        if value < 60 { return String(localized: "\(value) s") }
+        if value % 60 == 0 { return String(localized: "\(value / 60) min") }
+        let rest = String(format: "%02d", value % 60)
+        return String(localized: "\(value / 60) min \(rest)")
     }
 
     /// "3 h 20", "45 min", "0 min".
     static func duration(_ seconds: Int) -> String {
-        let minutes = max(0, seconds) / 60
-        if minutes < 60 { return "\(minutes) min" }
-        return String(format: "%d h %02d", minutes / 60, minutes % 60)
+        minutesText(max(0, seconds) / 60)
+    }
+
+    private static func minutesText(_ minutes: Int) -> String {
+        if minutes < 60 { return String(localized: "\(minutes) min") }
+        if minutes >= 24 * 60 {
+            let days = minutes / (24 * 60), hours = (minutes % (24 * 60)) / 60
+            return hours == 0 ? String(localized: "\(days) j", comment: "Nombre de jours (abrégé)")
+                              : String(localized: "\(days) j \(hours) h", comment: "Jours et heures, ex. 7 j 12 h")
+        }
+        let rest = String(format: "%02d", minutes % 60)
+        return String(localized: "\(minutes / 60) h \(rest)", comment: "Heures et minutes, ex. 2 h 05")
     }
 
     /// "3 apps · 1 site", "Vide".
     static func contents(apps: Int, domains: Int) -> String {
         var parts: [String] = []
-        if apps > 0 { parts.append("\(apps) app\(apps > 1 ? "s" : "")") }
-        if domains > 0 { parts.append("\(domains) site\(domains > 1 ? "s" : "")") }
-        return parts.isEmpty ? "Vide" : parts.joined(separator: " · ")
+        if apps > 0 { parts.append(apps > 1 ? String(localized: "\(apps) apps") : String(localized: "1 app")) }
+        if domains > 0 { parts.append(domains > 1 ? String(localized: "\(domains) sites") : String(localized: "1 site")) }
+        return parts.isEmpty ? String(localized: "Vide") : parts.joined(separator: " · ")
     }
 
     static func schedule(_ rule: Rule) -> String {
         let days: String
         switch rule.days {
-        case Weekday.everyDay: days = "Tous les jours"
-        case Weekday.weekdays: days = "En semaine"
-        case [.saturday, .sunday]: days = "Le week-end"
-        case []: days = "Aucun jour"
+        case Weekday.everyDay: days = String(localized: "Tous les jours")
+        case Weekday.weekdays: days = String(localized: "En semaine")
+        case [.saturday, .sunday]: days = String(localized: "Le week-end")
+        case []: days = String(localized: "Aucun jour")
         default: days = rule.days.sorted().map(\.shortName).joined(separator: " ")
         }
         let hours: String
         if rule.slots.isEmpty {
-            hours = "aucun créneau"
+            hours = String(localized: "aucun créneau")
         } else if rule.slots.contains(where: \.isAllDay) {
-            hours = "toute la journée"
+            hours = String(localized: "toute la journée")
         } else {
             // "En semaine, 10:00–12:00, 14:00–18:00"
             hours = rule.slots

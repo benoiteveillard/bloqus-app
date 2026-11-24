@@ -14,27 +14,15 @@ struct StatsSettings: View {
         let summary = summary
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                HStack {
-                    Text("Statistiques").font(.title2.weight(.semibold))
-                    Spacer()
-                    Picker("Période", selection: $period) {
-                        Text("7 jours").tag(7)
-                        Text("30 jours").tag(30)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                }
-
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                     StatTile(title: "Temps protégé", value: Format.duration(summary.total.protectedSeconds),
                              systemImage: "shield.lefthalf.filled")
                     StatTile(title: "Tentatives bloquées", value: "\(summary.total.attempts)",
                              systemImage: "hand.raised.fill")
                     StatTile(title: "Déblocages", value: "\(summary.total.unlocks)",
-                             detail: summary.total.unlocks > 0 ? "\(Format.duration(summary.total.unlockedSeconds)) de pause" : nil,
+                             detail: summary.total.unlocks > 0 ? String(localized: "\(Format.duration(summary.total.unlockedSeconds)) de pause") : nil,
                              systemImage: "lock.open.fill")
-                    StatTile(title: "Série sans déblocage", value: "\(summary.streak) j",
+                    StatTile(title: "Série sans déblocage", value: String(localized: "\(summary.streak) j", comment: "Nombre de jours (abrégé)"),
                              systemImage: "flame.fill")
                 }
 
@@ -88,11 +76,21 @@ struct StatsSettings: View {
             }
             .padding(24)
         }
+        .toolbar {
+            ToolbarItem {
+                Picker("Période", selection: $period) {
+                    Text("7 jours").tag(7)
+                    Text("30 jours").tag(30)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+        }
     }
 }
 
 private struct StatTile: View {
-    let title: String
+    let title: LocalizedStringKey
     let value: String
     var detail: String? = nil
     let systemImage: String
@@ -102,6 +100,8 @@ private struct StatTile: View {
             Label(title, systemImage: systemImage)
                 .font(.callout)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Text(value)
                 .font(.title.weight(.semibold))
                 .monospacedDigit()
@@ -116,7 +116,7 @@ private struct StatTile: View {
 }
 
 private struct Card<Content: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     @ViewBuilder let content: Content
 
     var body: some View {

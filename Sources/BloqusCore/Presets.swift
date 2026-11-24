@@ -2,24 +2,25 @@ import Foundation
 
 /// Listes de sites prêtes à l'emploi.
 public struct DomainPreset: Identifiable, Sendable {
-    public var id: String { name }
+    /// Identifiant stable (le nom affiché est traduit).
+    public let id: String
     public let name: String
     public let domains: [String]
 
     public static let all: [DomainPreset] = [
-        DomainPreset(name: "YouTube", domains: ["youtube.com", "youtu.be", "youtube-nocookie.com"]),
-        DomainPreset(name: "Réseaux sociaux", domains: [
+        DomainPreset(id: "youtube", name: "YouTube", domains: ["youtube.com", "youtu.be", "youtube-nocookie.com"]),
+        DomainPreset(id: "social", name: String(localized: "Réseaux sociaux"), domains: [
             "x.com", "twitter.com", "facebook.com", "instagram.com", "tiktok.com",
             "linkedin.com", "reddit.com", "threads.net", "bsky.app", "snapchat.com", "pinterest.com",
         ]),
-        DomainPreset(name: "Actualités", domains: [
+        DomainPreset(id: "news", name: String(localized: "Actualités"), domains: [
             "lemonde.fr", "lefigaro.fr", "liberation.fr", "francetvinfo.fr", "bfmtv.com",
             "20minutes.fr", "leparisien.fr", "news.google.com", "news.ycombinator.com",
         ]),
-        DomainPreset(name: "Streaming", domains: [
+        DomainPreset(id: "streaming", name: "Streaming", domains: [
             "netflix.com", "primevideo.com", "disneyplus.com", "twitch.tv", "canalplus.com", "max.com",
         ]),
-        DomainPreset(name: "Shopping", domains: ["amazon.fr", "amazon.com", "leboncoin.fr", "vinted.fr", "aliexpress.com"]),
+        DomainPreset(id: "shopping", name: "Shopping", domains: ["amazon.fr", "amazon.com", "leboncoin.fr", "vinted.fr", "aliexpress.com"]),
     ]
 }
 

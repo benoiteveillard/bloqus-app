@@ -20,7 +20,8 @@ struct ImportExportSection: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Jomo")
-                    Text(JomoImporter.isInstalled ? "Règles et groupes de l'app Jomo de ce Mac" : "Jomo n'est pas installé sur ce Mac")
+                    Text(JomoImporter.isInstalled ? String(localized: "Règles et groupes de l'app Jomo de ce Mac")
+                                                  : String(localized: "Jomo n'est pas installé sur ce Mac"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -62,7 +63,7 @@ struct ImportExportSection: View {
         do {
             let plan = try JomoImporter.planFromDisk()
             if plan.isEmpty {
-                message = ("Aucune règle à importer depuis Jomo.", true)
+                message = (String(localized: "Aucune règle à importer depuis Jomo."), true)
             } else {
                 pending = PendingImport(plan: plan)
             }
@@ -73,7 +74,7 @@ struct ImportExportSection: View {
 
     private func importFile() {
         let panel = NSOpenPanel()
-        panel.title = "Importer des règles Bloqus"
+        panel.title = String(localized: "Importer des règles Bloqus")
         panel.allowedContentTypes = [.json]
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -86,25 +87,28 @@ struct ImportExportSection: View {
 
     private func exportFile() {
         let panel = NSSavePanel()
-        panel.title = "Exporter mes règles"
-        panel.nameFieldStringValue = "Bloqus-regles.json"
+        panel.title = String(localized: "Exporter mes règles")
+        panel.nameFieldStringValue = String(localized: "Bloqus-regles.json")
         panel.allowedContentTypes = [.json]
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try controller.exportData().write(to: url, options: .atomic)
-            message = ("Règles exportées dans \(url.lastPathComponent).", false)
+            message = (String(localized: "Règles exportées dans \(url.lastPathComponent)."), false)
         } catch {
-            message = ("Export impossible : \(error.localizedDescription)", true)
+            message = (String(localized: "Export impossible : \(error.localizedDescription)"), true)
         }
     }
 
     private static func describe(_ result: ImportPlan.Result) -> String {
-        var parts: [String] = []
-        if result.addedRules > 0 { parts.append("\(result.addedRules) règle(s)") }
-        if result.addedGroups > 0 { parts.append("\(result.addedGroups) groupe(s)") }
-        var text = parts.isEmpty ? "Rien de nouveau à importer." : "Importé : \(parts.joined(separator: " et "))."
-        if result.skipped > 0 { text += " \(result.skipped) élément(s) déjà présent(s) ignoré(s)." }
+        var text: String
+        switch (result.addedRules, result.addedGroups) {
+        case (0, 0): text = String(localized: "Rien de nouveau à importer.")
+        case (let rules, 0): text = String(localized: "Importé : \(rules) règle(s).")
+        case (0, let groups): text = String(localized: "Importé : \(groups) groupe(s).")
+        case (let rules, let groups): text = String(localized: "Importé : \(rules) règle(s) et \(groups) groupe(s).")
+        }
+        if result.skipped > 0 { text += " " + String(localized: "\(result.skipped) élément(s) déjà présent(s) ignoré(s).") }
         return text
     }
 }
@@ -169,8 +173,8 @@ private struct ImportPreviewSheet: View {
                     Toggle("Activer les règles importées", isOn: $enableRules)
                 } footer: {
                     Text(enableRules
-                         ? "Une règle dont le créneau est en cours bloquera immédiatement."
-                         : "Elles seront importées désactivées : activez-les une à une après vérification.")
+                         ? String(localized: "Une règle dont le créneau est en cours bloquera immédiatement.")
+                         : String(localized: "Elles seront importées désactivées : activez-les une à une après vérification."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -183,8 +187,8 @@ private struct ImportPreviewSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button(new.rules.isEmpty && new.groups.isEmpty
-                       ? "Tout est déjà importé"
-                       : "Importer \(new.rules.count + new.groups.count) élément(s)") {
+                       ? String(localized: "Tout est déjà importé")
+                       : String(localized: "Importer \(new.rules.count + new.groups.count) élément(s)")) {
                     onConfirm(enableRules)
                     dismiss()
                 }
