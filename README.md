@@ -28,6 +28,7 @@ recopier une phrase, attendre, ou les deux.
 - **Statistiques** locales : temps protégé, tentatives bloquées, déblocages, série de jours
   sans déblocage, distractions les plus tentées.
 - **Import** depuis Jomo, et export / import au format Bloqus (sauvegarde, autre Mac).
+- **Langues** : français ou anglais (Réglages › Général › Langue).
 
 ## Navigateurs
 
@@ -102,6 +103,7 @@ Désinstaller : supprimer `~/Applications/Bloqus.app` et ce dossier.
 
 ```bash
 ./scripts/test.sh              # tests (Swift Testing, fonctionne sans Xcode)
+./scripts/check-strings.sh     # vérifie que chaque texte a sa traduction anglaise
 swift run bloqusctl status     # état courant en ligne de commande
 swift run bloqusctl import-jomo   # aperçu de l'import Jomo (n'écrit rien)
 ```

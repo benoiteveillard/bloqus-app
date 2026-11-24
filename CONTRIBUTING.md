@@ -44,7 +44,22 @@ ciblées sont les plus faciles à intégrer.
   les interactions avec macOS.
 - Pas de dépendance externe, pas de réseau, pas de privilèges administrateur : ce sont
   des choix du projet. Voir [ARCHITECTURE.md](ARCHITECTURE.md).
-- L'interface est en français. Les messages de commit aussi, de préférence.
+- Les textes de l'interface s'écrivent en français dans le code, puis se traduisent (voir
+  ci-dessous). Les messages de commit sont en français, de préférence.
+
+## Traductions
+
+L'interface est écrite en français dans le code ; les autres langues vivent dans
+`Resources/<langue>.lproj/Localizable.strings`. La clé de chaque traduction est le texte
+français tel qu'il apparaît dans le code (`Text("Nouveau blocage")`, `String(localized: …)`).
+
+- **Après avoir ajouté ou modifié un texte**, lancez `./scripts/check-strings.sh` : il liste
+  les traductions anglaises manquantes ou devenues inutiles. La CI le vérifie aussi.
+- **Ajouter une langue** : créez `Resources/xx.lproj/Localizable.strings` (en partant de
+  `en.lproj`), ajoutez `xx` à `CFBundleLocalizations` dans `Resources/Info.plist` et un cas
+  à `AppLanguage` dans `Sources/Bloqus/Language.swift`.
+- **Voir le résultat sans tout cliquer** : en debug, Bloqus peut dessiner chaque page dans
+  un PNG (voir `Sources/Bloqus/Snapshot.swift`).
 
 ## Licence
 

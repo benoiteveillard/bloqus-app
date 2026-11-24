@@ -100,9 +100,9 @@ struct MenuBarView: View {
             }
             ForEach(browserProblems, id: \.id) { problem in
                 if problem.notAuthorized {
-                    Banner(text: "Bloqus n'a pas l'autorisation de contrôler \(problem.name) : les sites n'y sont pas bloqués.",
+                    Banner(text: String(localized: "Bloqus n'a pas l'autorisation de contrôler \(problem.name) : les sites n'y sont pas bloqués."),
                            systemImage: "exclamationmark.triangle.fill", tint: .orange,
-                           action: ("Ouvrir les réglages", SystemSettings.openAutomationPrivacy))
+                           action: (String(localized: "Ouvrir les réglages"), SystemSettings.openAutomationPrivacy))
                 } else {
                     Banner(text: "\(problem.name) : \(problem.message)", systemImage: "exclamationmark.triangle", tint: .orange)
                 }
@@ -110,8 +110,8 @@ struct MenuBarView: View {
 
             if state.activeRules.isEmpty {
                 Text(controller.config.rules.isEmpty
-                     ? "Aucune règle. Créez-en une dans les réglages."
-                     : "Aucun créneau en cours.")
+                     ? String(localized: "Aucune règle. Créez-en une dans les réglages.")
+                     : String(localized: "Aucun créneau en cours."))
                     .foregroundStyle(.secondary)
             } else {
                 VStack(spacing: 8) {
@@ -152,11 +152,11 @@ struct MenuBarView: View {
         HStack(spacing: 10) {
             Image(systemName: state.isBlocking ? "lock.fill" : "lock.open")
                 .font(.title2)
-                .foregroundStyle(state.isBlocking ? Color.accentColor : .secondary)
+                .foregroundStyle(state.isBlocking ? Color.bloqus : .secondary)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Bloqus").font(.headline)
-                Text(state.isBlocking ? "Blocage actif" : "Rien n'est bloqué")
+                Text(state.isBlocking ? String(localized: "Blocage actif") : String(localized: "Rien n'est bloqué"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 if let today = todaySummary {
@@ -173,9 +173,12 @@ struct MenuBarView: View {
     private var todaySummary: String? {
         let today = controller.stats.day(state.date)
         guard today.protectedSeconds >= 60 || today.attempts > 0 else { return nil }
-        var parts = ["\(Format.duration(today.protectedSeconds)) protégées"]
-        if today.attempts > 0 { parts.append("\(today.attempts) tentative\(today.attempts > 1 ? "s" : "")") }
-        return "Aujourd'hui : " + parts.joined(separator: " · ")
+        let protected = Format.duration(today.protectedSeconds)
+        switch today.attempts {
+        case 0: return String(localized: "Aujourd'hui : \(protected) protégées")
+        case 1: return String(localized: "Aujourd'hui : \(protected) protégées · 1 tentative")
+        default: return String(localized: "Aujourd'hui : \(protected) protégées · \(today.attempts) tentatives")
+        }
     }
 
     /// Prochaine règle (non en cours) qui va démarrer.
@@ -258,7 +261,7 @@ private struct ActiveRuleCard: View {
         if !active.rule.domains.isEmpty {
             parts.append(active.rule.domains.joined(separator: ", "))
         }
-        return parts.isEmpty ? "Rien à bloquer dans cette règle" : parts.joined(separator: " · ")
+        return parts.isEmpty ? String(localized: "Rien à bloquer dans cette règle") : parts.joined(separator: " · ")
     }
 }
 
@@ -281,7 +284,7 @@ struct UnlockView: View {
     @FocusState private var focused: Bool
 
     private var settings: UnlockSettings { controller.config.unlock }
-    private var confirmTitle: String { purpose == .quit ? "Quitter Bloqus" : "Débloquer" }
+    private var confirmTitle: String { purpose == .quit ? String(localized: "Quitter Bloqus") : String(localized: "Débloquer") }
     private var phrase: String { controller.config.unlockPhrase }
     private var phraseOK: Bool {
         !settings.method.requiresPhrase || UnlockChallenge.isSatisfied(typed: typed, phrase: phrase)
@@ -322,7 +325,7 @@ struct UnlockView: View {
                 HStack {
                     Button("Annuler", action: onCancel)
                     Spacer()
-                    Button(remaining > 0 ? "\(confirmTitle) (\(remaining) s)" : confirmTitle) { onConfirm(minutes) }
+                    Button(remaining > 0 ? String(localized: "\(confirmTitle) (\(remaining) s)") : confirmTitle) { onConfirm(minutes) }
                         .keyboardShortcut(.defaultAction)
                         .monospacedDigit()
                         .disabled(!canUnlock)
@@ -341,7 +344,8 @@ struct UnlockView: View {
 
     @ViewBuilder
     private func phraseInput(canUnlock: Bool) -> some View {
-        Text(purpose == .quit ? "Recopiez la phrase pour quitter :" : "Recopiez la phrase pour débloquer :")
+        Text(purpose == .quit ? String(localized: "Recopiez la phrase pour quitter :")
+                              : String(localized: "Recopiez la phrase pour débloquer :"))
             .font(.caption)
             .foregroundStyle(.secondary)
         Text("« \(phrase) »")
@@ -407,7 +411,7 @@ private struct WaitProgress: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label(remaining > 0 ? "Patientez \(remaining) s" : "Vous pouvez débloquer",
+                Label(remaining > 0 ? String(localized: "Patientez \(remaining) s") : String(localized: "Vous pouvez débloquer"),
                       systemImage: remaining > 0 ? "hourglass" : "checkmark.circle")
                     .font(.callout.weight(.medium))
                     .monospacedDigit()

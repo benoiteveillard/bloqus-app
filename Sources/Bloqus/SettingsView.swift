@@ -3,27 +3,55 @@ import BloqusCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum SettingsTab: Hashable {
-    case rules, groups, stats, general
+/// Pages de la barre latérale.
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case rules, groups, stats, general, about
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .rules: "Règles"
+        case .groups: "Groupes"
+        case .stats: "Statistiques"
+        case .general: "Général"
+        case .about: "À propos"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .rules: "calendar.badge.clock"
+        case .groups: "square.stack.3d.up"
+        case .stats: "chart.bar.xaxis"
+        case .general: "gearshape"
+        case .about: "info.circle"
+        }
+    }
 }
 
 struct SettingsView: View {
     @Environment(BlockController.self) private var controller
-    @State private var tab: SettingsTab = .rules
+    @State private var page: SettingsPage? = .rules
     @State private var showQuitChallenge = false
     /// Règle dont on passe l'épreuve de déblocage (feuille).
     @State private var unlockingRuleID: UUID?
 
+    init(page: SettingsPage = .rules) {
+        _page = State(initialValue: page)
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            if !controller.state.activeRules.isEmpty {
-                ActiveBlocksBar(onUnlock: { unlockingRuleID = $0 })
-                Divider()
-            }
-            tabs
+        NavigationSplitView {
+            sidebar
+        } detail: {
+            let current = page ?? .rules
+            detail(for: current)
+                .navigationTitle(Text(current.title))
         }
+        .tint(.bloqus)
         .environment(\.requestUnlock, { unlockingRuleID = $0 })
-        .frame(minWidth: 760, minHeight: 520)
+        .frame(minWidth: 1060, minHeight: 600)
         // ⌘Q (ou « Quitter » venu d'ailleurs) pendant un blocage : épreuve de sortie.
         .onAppear(perform: showQuitChallengeIfPending)
         .onReceive(NotificationCenter.default.publisher(for: QuitRequest.notification)) { _ in
@@ -43,20 +71,37 @@ struct SettingsView: View {
         }
     }
 
-    private var tabs: some View {
-        TabView(selection: $tab) {
-            RulesSettings(openGroups: { tab = .groups })
-                .tabItem { Label("Règles", systemImage: "list.bullet") }
-                .tag(SettingsTab.rules)
-            GroupsSettings()
-                .tabItem { Label("Groupes", systemImage: "square.stack.3d.up") }
-                .tag(SettingsTab.groups)
-            StatsSettings()
-                .tabItem { Label("Statistiques", systemImage: "chart.bar") }
-                .tag(SettingsTab.stats)
-            GeneralSettings()
-                .tabItem { Label("Général", systemImage: "gearshape") }
-                .tag(SettingsTab.general)
+    private var sidebar: some View {
+        List(selection: $page) {
+            Section {
+                ForEach([SettingsPage.rules, .groups, .stats]) { item in
+                    Label(item.title, systemImage: item.systemImage).tag(item)
+                }
+            }
+            Section {
+                ForEach([SettingsPage.general, .about]) { item in
+                    Label(item.title, systemImage: item.systemImage).tag(item)
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !controller.state.activeRules.isEmpty {
+                ActiveBlocksCard(onUnlock: { unlockingRuleID = $0 })
+                    .padding(10)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func detail(for page: SettingsPage) -> some View {
+        switch page {
+        case .rules: RulesSettings(openGroups: { self.page = .groups })
+        case .groups: GroupsSettings()
+        case .stats: StatsSettings()
+        case .general: GeneralSettings()
+        case .about: AboutSettings()
         }
     }
 
@@ -90,7 +135,7 @@ private struct QuitChallengeSheet: View {
 
 // MARK: - Blocages en cours (déblocage depuis la fenêtre)
 
-/// Demande d'ouverture de l'épreuve de déblocage pour une règle, depuis n'importe quel onglet.
+/// Demande d'ouverture de l'épreuve de déblocage pour une règle, depuis n'importe quelle page.
 private struct RequestUnlockKey: EnvironmentKey {
     static let defaultValue: (UUID) -> Void = { _ in }
 }
@@ -106,40 +151,48 @@ private struct UnlockTarget: Identifiable {
     let id: UUID
 }
 
-/// Bandeau en haut de la fenêtre, sur tous les onglets : une ligne par règle en cours.
-private struct ActiveBlocksBar: View {
+/// Carte en bas de la barre latérale, visible sur toutes les pages : une ligne par règle en cours.
+private struct ActiveBlocksCard: View {
     @Environment(BlockController.self) private var controller
     let onUnlock: (UUID) -> Void
 
     var body: some View {
         let now = controller.state.date
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("En cours")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
             ForEach(controller.state.activeRules, id: \.rule.id) { active in
-                HStack(spacing: 10) {
-                    Image(systemName: active.pausedUntil == nil ? "lock.fill" : "pause.circle.fill")
-                        .foregroundStyle(active.pausedUntil == nil ? Color.accentColor : .orange)
-                        .frame(width: 18)
-                    Text(active.rule.name).fontWeight(.semibold)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Image(systemName: active.pausedUntil == nil ? "lock.fill" : "pause.circle.fill")
+                            .foregroundStyle(active.pausedUntil == nil ? Color.bloqus : .orange)
+                        Text(active.rule.name)
+                            .fontWeight(.semibold)
+                            .lineLimit(1)
+                    }
                     if let paused = active.pausedUntil {
                         Text("En pause encore \(Format.remaining(until: paused, now: now))")
+                            .font(.caption)
                             .foregroundStyle(.orange)
                             .monospacedDigit()
-                        Spacer()
                         Button("Reprendre") { controller.resume(active.rule.id) }
+                            .controlSize(.small)
                     } else {
-                        Text("jusqu'à \(Format.dayTime(active.window.end, now: now)) · reste \(Format.remaining(until: active.window.end, now: now))")
+                        Text("Jusqu'à \(Format.dayTime(active.window.end, now: now)) · reste \(Format.remaining(until: active.window.end, now: now))")
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
-                        Spacer()
                         Button("Débloquer…") { onUnlock(active.rule.id) }
+                            .controlSize(.small)
                     }
                 }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.08))
+        .background(Color.bloqus.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
@@ -181,7 +234,7 @@ private struct UnlockRuleSheet: View {
 // MARK: - Liste + détail (commun aux règles et aux groupes)
 
 private struct MasterDetail<Sidebar: View, Detail: View>: View {
-    let addTitle: String
+    let addTitle: LocalizedStringKey
     let onAdd: () -> Void
     @ViewBuilder let sidebar: Sidebar
     @ViewBuilder let detail: Detail
@@ -200,22 +253,22 @@ private struct MasterDetail<Sidebar: View, Detail: View>: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .keyboardShortcut("n", modifiers: .command)
-                .help("\(addTitle) (⌘N)")
+                .help(Text(addTitle) + Text(verbatim: " (⌘N)"))
                 .padding(12)
             }
-            .frame(minWidth: 220, idealWidth: 250, maxWidth: 320)
+            .frame(minWidth: 200, idealWidth: 240, maxWidth: 320)
 
             detail
-                .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: 440, maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
 
 private struct EmptyDetail: View {
-    let title: String
-    let message: String
+    let title: LocalizedStringKey
+    let message: LocalizedStringKey
     let systemImage: String
-    let addTitle: String
+    let addTitle: LocalizedStringKey
     let onAdd: () -> Void
 
     var body: some View {
@@ -230,6 +283,60 @@ private struct EmptyDetail: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
         }
+    }
+}
+
+// MARK: - À propos
+
+private struct AboutSettings: View {
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 24) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 112, height: 112)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: "Bloqus")
+                            .font(.system(size: 40, weight: .bold))
+                        Text("Version \(AppLinks.version)")
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                        Text("Bloqueur d'apps et de sites par créneaux horaires.")
+                        Text(verbatim: "Copyright © 2026 Benoît Eveillard")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(.vertical, 12)
+            }
+
+            Section {
+                LabeledContent("Code source") {
+                    Link(destination: AppLinks.repository) {
+                        Text(verbatim: "github.com/benoiteveillard/bloqus-app")
+                    }
+                }
+                LabeledContent("Licence") {
+                    Link(destination: AppLinks.license) { Text(verbatim: "GNU GPL v3.0") }
+                }
+                LabeledContent("Un bug, une idée ?") {
+                    Link("Signaler un problème", destination: AppLinks.issues)
+                }
+            } header: {
+                Text("Logiciel libre")
+            } footer: {
+                Text("Vous pouvez utiliser, étudier, modifier et redistribuer Bloqus selon les termes de la licence GNU GPL v3.0.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Confidentialité") {
+                Label("Aucun compte, aucun serveur : vos règles et vos statistiques restent sur ce Mac.",
+                      systemImage: "lock.shield")
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 
@@ -295,7 +402,8 @@ private struct RuleRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(rule.name).lineLimit(1)
                     .foregroundStyle(rule.isEnabled ? .primary : .secondary)
-                Text(hasDraft ? "Modifications non enregistrées" : (rule.isEnabled ? Format.schedule(rule) : "Désactivée"))
+                Text(hasDraft ? String(localized: "Modifications non enregistrées")
+                              : (rule.isEnabled ? Format.schedule(rule) : String(localized: "Désactivée")))
                     .font(.caption)
                     .foregroundStyle(hasDraft ? Color.orange : .secondary)
                     .lineLimit(1)
@@ -638,7 +746,7 @@ private struct GroupEditor: View {
             Section {
                 TextField("Nom", text: group.name)
                 LabeledContent("Utilisé par") {
-                    Text(usedBy.isEmpty ? "Aucune règle" : usedBy.map(\.name).joined(separator: ", "))
+                    Text(usedBy.isEmpty ? String(localized: "Aucune règle") : usedBy.map(\.name).joined(separator: ", "))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.trailing)
                 }
@@ -661,9 +769,11 @@ private struct GroupEditor: View {
         .confirmationDialog("Supprimer le groupe « \(group.wrappedValue.name) » ?", isPresented: $confirmingDelete) {
             Button("Supprimer", role: .destructive, action: onDelete)
         } message: {
-            Text(usedBy.isEmpty
-                 ? "Cette action est définitive."
-                 : "Il sera retiré de : \(usedBy.map(\.name).joined(separator: ", ")).")
+            if usedBy.isEmpty {
+                Text("Cette action est définitive.")
+            } else {
+                Text("Il sera retiré de : \(usedBy.map(\.name).joined(separator: ", ")).")
+            }
         }
     }
 }
@@ -672,8 +782,8 @@ private struct GroupEditor: View {
 
 private struct AppsSection: View {
     @Binding var apps: [String]
-    let title: String
-    let footer: String?
+    let title: LocalizedStringKey
+    let footer: LocalizedStringKey?
 
     var body: some View {
         Section {
@@ -722,8 +832,8 @@ private struct AppsSection: View {
 
     private func pickApps() {
         let panel = NSOpenPanel()
-        panel.title = "Applications à bloquer"
-        panel.prompt = "Ajouter"
+        panel.title = String(localized: "Applications à bloquer")
+        panel.prompt = String(localized: "Ajouter")
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.allowedContentTypes = [.applicationBundle]
         panel.allowsMultipleSelection = true
@@ -736,7 +846,7 @@ private struct AppsSection: View {
 
 private struct DomainsSection: View {
     @Binding var domains: [String]
-    let title: String
+    let title: LocalizedStringKey
 
     @State private var newDomain = ""
     @State private var error: String?
@@ -812,7 +922,7 @@ private struct DomainsSection: View {
             newDomain = ""
         } else {
             // On garde dans le champ ce qui n'a pas pu être ajouté, pour corriger.
-            error = "Pas un site valide : \(invalid.joined(separator: ", ")) (ex. youtube.com)."
+            error = String(localized: "Pas un site valide : \(invalid.joined(separator: ", ")) (ex. youtube.com).")
             newDomain = invalid.joined(separator: ", ")
         }
     }
@@ -942,9 +1052,42 @@ private struct UnlockSettingsSection: View {
     /// "Attente : 5 s, puis 10 s, puis 15 s… (10 min max), remise à zéro chaque jour."
     private var waitExample: String {
         let s = settings.wrappedValue
-        guard s.progressive else { return "Toujours \(Format.seconds(s.waitDuration(unlocksToday: 0))) avant de débloquer." }
+        guard s.progressive else {
+            return String(localized: "Toujours \(Format.seconds(s.waitDuration(unlocksToday: 0))) avant de débloquer.")
+        }
         let steps = (0..<3).map { Format.seconds(s.waitDuration(unlocksToday: $0)) }
-        return "Attente : \(steps.joined(separator: ", puis ")), etc. (10 min max). Remise à zéro chaque jour."
+        return String(localized: "Attente : \(steps[0]), puis \(steps[1]), puis \(steps[2]), etc. (10 min max). Remise à zéro chaque jour.")
+    }
+}
+
+/// Langue de l'interface : appliquée au redémarrage de Bloqus.
+private struct LanguageSection: View {
+    @Environment(BlockController.self) private var controller
+    @State private var language = AppLanguage.saved
+
+    var body: some View {
+        Section {
+            Picker("Langue", selection: $language) {
+                ForEach(AppLanguage.allCases) { option in
+                    Text(option.label).tag(option)
+                }
+            }
+            .onChange(of: language) { _, new in AppLanguage.saved = new }
+
+            if language != AppLanguage.atLaunch {
+                HStack {
+                    Label("Redémarrez Bloqus pour changer de langue.", systemImage: "arrow.clockwise")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    if LoginItem.isSupported {
+                        Button("Redémarrer") { controller.relaunch() }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
+        } header: {
+            Text("Langue")
+        }
     }
 }
 
@@ -956,6 +1099,8 @@ private struct GeneralSettings: View {
 
     var body: some View {
         Form {
+            LanguageSection()
+
             UnlockSettingsSection(phrase: $phrase)
 
             ImportExportSection()
@@ -1030,10 +1175,10 @@ private struct GeneralSettings: View {
 
     private static func statusText(_ status: BrowserBlocker.Status) -> String {
         switch status {
-        case .idle: "En attente"
-        case .watching: "Surveillance active"
-        case .notAuthorized: "Autorisation refusée"
-        case .error(let message): "Erreur : \(message)"
+        case .idle: String(localized: "En attente")
+        case .watching: String(localized: "Surveillance active")
+        case .notAuthorized: String(localized: "Autorisation refusée")
+        case .error(let message): String(localized: "Erreur : \(message)")
         }
     }
 }

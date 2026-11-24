@@ -35,6 +35,11 @@ Conséquence assumée : Bloqus est un frein, pas un coffre-fort. Forcer la ferme
   groupes ; les réglages de déblocage aussi tant qu'un blocage est actif.
 - **Sortie** : `applicationShouldTerminate` refuse de quitter pendant un blocage, sauf
   épreuve réussie ou fin de session (déconnexion, redémarrage, extinction).
+- **Langues** : les textes sont écrits en français dans le code (`Text("…")`,
+  `String(localized:)`) et traduits dans `Resources/en.lproj/Localizable.strings`. Le
+  compilateur Swift extrait les clés (`-emit-localized-strings`) ; `scripts/check-strings.sh`
+  les compare aux traductions. Le choix de langue (Réglages › Général) écrit
+  `AppleLanguages` pour l'app et s'applique au redémarrage.
 - **Signature** : un certificat local auto-signé (« Bloqus Local Signing ») garde
   l'autorisation Automatisation d'une compilation à l'autre.
 
@@ -89,11 +94,13 @@ Sources/
     Stats.swift            statistiques par jour
   Bloqus/          app SwiftUI
     BloqusApp.swift        scènes, AppDelegate (ouverture, sortie protégée)
+    Language.swift         choix de langue, liens, couleur de l'app
     BlockController.swift  état observable, actions, brouillons de règles
     AppBlocker.swift       blocage des apps
     BrowserBlocker.swift   blocage des sites (Apple Events)
     MenuBarView.swift      panneau de la barre de menus, épreuve de déblocage
-    SettingsView.swift     fenêtre de réglages
+    SettingsView.swift     fenêtre principale : barre latérale et pages
+    Snapshot.swift         (debug) dessine chaque page dans un PNG
     StatsView.swift, ImportView.swift, BlockedPage.swift, Support.swift
   bloqusctl/       outil CLI de debug (status, check-url, check-app, import-jomo)
 Tests/BloqusCoreTests/
@@ -102,6 +109,7 @@ scripts/
   build-app.sh            assemble et signe Bloqus.app (--install pour ~/Applications)
   create-signing-cert.sh  certificat de signature local
   make-icon.swift         dessine l'icône
+  check-strings.sh        vérifie les traductions
 ```
 
 ## Pistes

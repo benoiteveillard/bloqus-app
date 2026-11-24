@@ -38,7 +38,7 @@ final class BlockController {
         do {
             config = try store.load()
         } catch {
-            loadError = "Config illisible : \(error.localizedDescription)"
+            loadError = String(localized: "Config illisible : \(error.localizedDescription)")
         }
         self.config = config
         self.state = engine.state(for: config, at: Date())
@@ -130,7 +130,7 @@ final class BlockController {
     @discardableResult
     func addRule() -> UUID {
         let rule = Rule(
-            name: "Nouvelle règle",
+            name: String(localized: "Nouvelle règle"),
             isEnabled: false, // désactivée tant qu'elle n'est pas configurée
             days: Weekday.weekdays,
             start: TimeOfDay(hour: 9),
@@ -143,7 +143,7 @@ final class BlockController {
     func duplicateRule(_ id: UUID) -> UUID? {
         guard var copy = rule(id: id) else { return nil }
         copy.id = UUID()
-        copy.name += " (copie)"
+        copy.name = String(localized: "\(copy.name) (copie)")
         copy.isEnabled = false
         mutate { $0.rules.append(copy) }
         return copy.id
@@ -218,7 +218,7 @@ final class BlockController {
 
     @discardableResult
     func addGroup() -> UUID {
-        let group = BlockGroup(name: "Nouveau groupe")
+        let group = BlockGroup(name: String(localized: "Nouveau groupe"))
         mutate { $0.groups.append(group) }
         return group.id
     }
@@ -252,6 +252,20 @@ final class BlockController {
         if state.isBlocking {
             recordStats { $0.recordUnlock(seconds: 0, at: Date()) }
         }
+        saveStats()
+        quitAuthorized = true
+        NSApp.terminate(nil)
+    }
+
+    /// Relance Bloqus (changement de langue). Les blocages reprennent dès le redémarrage,
+    /// une seconde plus tard : pas d'épreuve demandée.
+    func relaunch() {
+        let path = Bundle.main.bundlePath
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", path]
+        try? task.run()
         saveStats()
         quitAuthorized = true
         NSApp.terminate(nil)
@@ -320,7 +334,7 @@ final class BlockController {
             saveError = nil
             loadError = nil
         } catch {
-            saveError = "Impossible d'enregistrer : \(error.localizedDescription)"
+            saveError = String(localized: "Impossible d'enregistrer : \(error.localizedDescription)")
         }
     }
 
@@ -334,7 +348,7 @@ final class BlockController {
             loadError = nil
             if loaded != config { config = loaded }
         } catch {
-            loadError = "Config illisible, dernière version valide conservée : \(error.localizedDescription)"
+            loadError = String(localized: "Config illisible, dernière version valide conservée : \(error.localizedDescription)")
         }
     }
 

@@ -86,12 +86,12 @@ public struct BloqusExport: Codable, Equatable, Sendable {
         do {
             file = try ConfigStore.decoder.decode(BloqusExport.self, from: data)
         } catch {
-            throw ImportError.unreadable("Ce fichier n'est pas un export Bloqus valide.")
+            throw ImportError.unreadable(String(localized: "Ce fichier n'est pas un export Bloqus valide."))
         }
         guard file.format == "bloqus" else {
-            throw ImportError.unreadable("Ce fichier n'est pas un export Bloqus.")
+            throw ImportError.unreadable(String(localized: "Ce fichier n'est pas un export Bloqus."))
         }
-        return ImportPlan(source: "Fichier Bloqus", groups: file.groups, rules: file.rules)
+        return ImportPlan(source: String(localized: "Fichier Bloqus"), groups: file.groups, rules: file.rules)
     }
 }
 
@@ -119,14 +119,14 @@ public enum JomoImporter {
     /// Lit les fichiers Jomo du Mac et prépare l'import.
     public static func planFromDisk() throws -> ImportPlan {
         guard let rulesFile = latestFile(prefix: "rules", in: [rulesDirectory]) else {
-            throw ImportError.notFound("Aucune règle Jomo trouvée sur ce Mac.")
+            throw ImportError.notFound(String(localized: "Aucune règle Jomo trouvée sur ce Mac."))
         }
         let rulesData: Data
         do {
             rulesData = try Data(contentsOf: rulesFile)
         } catch {
             throw ImportError.unreadable(
-                "Impossible de lire les données de Jomo. Si macOS a demandé l'accès aux données d'autres apps, autorisez Bloqus puis réessayez.")
+                String(localized: "Impossible de lire les données de Jomo. Si macOS a demandé l'accès aux données d'autres apps, autorisez Bloqus puis réessayez."))
         }
         let groupsData = latestFile(prefix: "appGroups", in: groupsDirectories).flatMap { try? Data(contentsOf: $0) }
         return try plan(rules: rulesData, groups: groupsData)
@@ -135,7 +135,7 @@ public enum JomoImporter {
     /// Convertit le JSON de Jomo en plan d'import Bloqus.
     public static func plan(rules rulesData: Data, groups groupsData: Data?) throws -> ImportPlan {
         guard let rawRules = try? JSONSerialization.jsonObject(with: rulesData) as? [[String: Any]] else {
-            throw ImportError.unreadable("Format de règles Jomo inattendu.")
+            throw ImportError.unreadable(String(localized: "Format de règles Jomo inattendu."))
         }
         let rawGroups = groupsData.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
         var warnings: [String] = []
@@ -143,8 +143,8 @@ public enum JomoImporter {
         // Groupes
         var groups: [BlockGroup] = []
         for raw in rawGroups {
-            let name = (raw["title"] as? String).map(clean) ?? "Groupe Jomo"
-            let content = parseContent(raw["blockedContents"], owner: "Groupe « \(name) »", warnings: &warnings)
+            let name = (raw["title"] as? String).map(clean) ?? String(localized: "Groupe Jomo")
+            let content = parseContent(raw["blockedContents"], owner: String(localized: "Groupe « \(name) »"), warnings: &warnings)
             groups.append(BlockGroup(id: uuid(raw["id"]), name: name, apps: content.apps, domains: content.domains))
         }
         let groupsByID = Dictionary(groups.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -162,14 +162,14 @@ public enum JomoImporter {
         var drafts: [Draft] = []
 
         for raw in rawRules {
-            let name = (raw["title"] as? String).map(clean) ?? "Règle Jomo"
+            let name = (raw["title"] as? String).map(clean) ?? String(localized: "Règle Jomo")
             let type = (raw["ruleType"] as? [String: Any])?.keys.first ?? "session"
             guard type == "session" else {
-                warnings.append("« \(name) » : type de règle Jomo « \(type) » non pris en charge, ignorée.")
+                warnings.append(String(localized: "« \(name) » : type de règle Jomo « \(type) » non pris en charge, ignorée."))
                 continue
             }
             guard let schedule = parseSchedule(raw["interval"]) else {
-                warnings.append("« \(name) » : horaires non reconnus, ignorée.")
+                warnings.append(String(localized: "« \(name) » : horaires non reconnus, ignorée."))
                 continue
             }
 
@@ -214,13 +214,13 @@ public enum JomoImporter {
 
     /// Catégories de sites Jomo → listes Bloqus équivalentes (approximation).
     static let categoryPresets: [String: [String]] = [
-        "socialMedia": ["Réseaux sociaux"],
-        "socialNetworking": ["Réseaux sociaux"],
-        "news": ["Actualités"],
-        "entertainment": ["Streaming", "YouTube"],
-        "streaming": ["Streaming"],
-        "video": ["YouTube", "Streaming"],
-        "shopping": ["Shopping"],
+        "socialMedia": ["social"],
+        "socialNetworking": ["social"],
+        "news": ["news"],
+        "entertainment": ["streaming", "youtube"],
+        "streaming": ["streaming"],
+        "video": ["youtube", "streaming"],
+        "shopping": ["shopping"],
     ]
 
     private struct Content {
@@ -241,7 +241,7 @@ public enum JomoImporter {
             }
         }
         if categories(in: appSelection?["categoryPolicy"]) != nil {
-            warnings.append("\(owner) : les catégories d'apps Jomo ne sont pas importées, ajoutez les apps à la main.")
+            warnings.append(String(localized: "\(owner) : les catégories d'apps Jomo ne sont pas importées, ajoutez les apps à la main."))
         }
 
         // Sites
@@ -255,26 +255,26 @@ public enum JomoImporter {
             let excluded = siteSelection?["websitesExcluded"] as? [String] ?? []
             var unknown: [String] = []
             for category in cats {
-                guard let presetNames = categoryPresets[category] else {
+                guard let presetIDs = categoryPresets[category] else {
                     unknown.append(category)
                     continue
                 }
-                let presetDomains = DomainPreset.all.filter { presetNames.contains($0.name) }.flatMap(\.domains)
+                let presetDomains = DomainPreset.all.filter { presetIDs.contains($0.id) }.flatMap(\.domains)
                 for domain in presetDomains where !isExcluded(domain, by: excluded) && !content.domains.contains(domain) {
                     content.domains.append(domain)
                 }
             }
-            var note = "\(owner) : catégorie Jomo convertie en liste de sites Bloqus (à vérifier)"
-            if !excluded.isEmpty { note += ", \(excluded.count) exception(s) retirée(s)" }
-            warnings.append(note + ".")
+            warnings.append(excluded.isEmpty
+                ? String(localized: "\(owner) : catégorie Jomo convertie en liste de sites Bloqus (à vérifier).")
+                : String(localized: "\(owner) : catégorie Jomo convertie en liste de sites Bloqus (à vérifier), \(excluded.count) exception(s) retirée(s)."))
             if !unknown.isEmpty {
-                warnings.append("\(owner) : catégorie(s) inconnue(s) ignorée(s) : \(unknown.joined(separator: ", ")).")
+                warnings.append(String(localized: "\(owner) : catégorie(s) inconnue(s) ignorée(s) : \(unknown.joined(separator: ", "))."))
             }
         }
 
         let keywords = (desktop["keywordSelection"] as? [String: Any])?["keywordsIncluded"] as? [String] ?? []
         if !keywords.isEmpty {
-            warnings.append("\(owner) : le blocage par mots-clés n'existe pas dans Bloqus (\(keywords.count) ignoré(s)).")
+            warnings.append(String(localized: "\(owner) : le blocage par mots-clés n'existe pas dans Bloqus (\(keywords.count) ignoré(s))."))
         }
         return content
     }
@@ -334,7 +334,7 @@ public enum JomoImporter {
 
     private static func clean(_ title: String) -> String {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "Sans nom" : trimmed
+        return trimmed.isEmpty ? String(localized: "Sans nom") : trimmed
     }
 
     private static func uuid(_ raw: Any?) -> UUID {

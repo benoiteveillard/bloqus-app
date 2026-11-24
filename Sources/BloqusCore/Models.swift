@@ -52,7 +52,15 @@ public enum Weekday: Int, Codable, CaseIterable, Comparable, Sendable {
     }
 
     public var shortName: String {
-        ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"][rawValue - 1]
+        switch self {
+        case .monday: String(localized: "Lun", comment: "Lundi, abrégé")
+        case .tuesday: String(localized: "Mar", comment: "Mardi, abrégé")
+        case .wednesday: String(localized: "Mer", comment: "Mercredi, abrégé")
+        case .thursday: String(localized: "Jeu", comment: "Jeudi, abrégé")
+        case .friday: String(localized: "Ven", comment: "Vendredi, abrégé")
+        case .saturday: String(localized: "Sam", comment: "Samedi, abrégé")
+        case .sunday: String(localized: "Dim", comment: "Dimanche, abrégé")
+        }
     }
 
     public static let weekdays: Set<Weekday> = [.monday, .tuesday, .wednesday, .thursday, .friday]
@@ -135,7 +143,7 @@ public struct Rule: Codable, Identifiable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Sans nom"
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? String(localized: "Sans nom")
         isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
         days = try c.decodeIfPresent(Set<Weekday>.self, forKey: .days) ?? Weekday.everyDay
         if let slots = try c.decodeIfPresent([TimeSlot].self, forKey: .slots) {
@@ -182,7 +190,7 @@ public struct BlockGroup: Codable, Identifiable, Hashable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Sans nom"
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? String(localized: "Sans nom")
         apps = try c.decodeIfPresent([String].self, forKey: .apps) ?? []
         domains = try c.decodeIfPresent([String].self, forKey: .domains) ?? []
     }
@@ -200,7 +208,9 @@ public struct Pause: Codable, Hashable, Sendable {
 }
 
 public struct BloqusConfig: Codable, Equatable, Sendable {
-    public static let defaultUnlockPhrase = "Je choisis consciemment de débloquer cette distraction"
+    public static var defaultUnlockPhrase: String {
+        String(localized: "Je choisis consciemment de débloquer cette distraction")
+    }
 
     public var rules: [Rule]
     public var groups: [BlockGroup]

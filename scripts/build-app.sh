@@ -22,6 +22,10 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Bloqus"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/" || true
+# Traductions (fr = langue source, en = Resources/en.lproj).
+for lproj in Resources/*.lproj; do
+  cp -R "$lproj" "$APP/Contents/Resources/"
+done
 
 if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
   echo "→ Signature avec « $IDENTITY »"
@@ -44,7 +48,7 @@ if [ "$1" = "--install" ]; then
   rm -rf "$DEST/Bloqus.app"
   cp -R "$APP" "$DEST/Bloqus.app"
   open "$DEST/Bloqus.app"
-  echo "✓ Bloqus installé et lancé (icône cadenas dans la barre de menus)."
+  echo "✓ Bloqus installé et lancé (cadenas dans la barre de menus)."
 else
   echo "✓ $APP prêt. Lancez-le avec : open $APP"
 fi

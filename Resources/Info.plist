@@ -18,6 +18,11 @@
     <string>1</string>
     <key>CFBundleDevelopmentRegion</key>
     <string>fr</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>fr</string>
+        <string>en</string>
+    </array>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>LSMinimumSystemVersion</key>

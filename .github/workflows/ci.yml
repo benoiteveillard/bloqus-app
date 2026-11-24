@@ -25,5 +25,8 @@ jobs:
       - name: Tests
         run: ./scripts/test.sh
 
+      - name: Traductions complètes
+        run: ./scripts/check-strings.sh
+
       - name: Assemblage de l'app (signature ad hoc)
         run: ./scripts/build-app.sh
