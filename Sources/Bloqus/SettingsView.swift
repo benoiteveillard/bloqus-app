@@ -36,38 +36,67 @@ struct SettingsView: View {
     @State private var showQuitChallenge = false
     /// Règle dont on passe l'épreuve de déblocage (feuille).
     @State private var unlockingRuleID: UUID?
+    @State private var ruleSelection: UUID?
+    @State private var groupSelection: UUID?
 
     init(page: SettingsPage = .rules) {
         _page = State(initialValue: page)
     }
 
     var body: some View {
-        NavigationSplitView {
-            sidebar
-        } detail: {
-            let current = page ?? .rules
-            detail(for: current)
-                .navigationTitle(Text(current.title))
-        }
-        .tint(.bloqus)
-        .environment(\.requestUnlock, { unlockingRuleID = $0 })
-        .frame(minWidth: 1060, minHeight: 600)
-        // ⌘Q (ou « Quitter » venu d'ailleurs) pendant un blocage : épreuve de sortie.
-        .onAppear(perform: showQuitChallengeIfPending)
-        .onReceive(NotificationCenter.default.publisher(for: QuitRequest.notification)) { _ in
-            showQuitChallengeIfPending()
-        }
-        .onChange(of: controller.state.isBlocking) { _, blocking in
-            if !blocking { showQuitChallenge = false }
-        }
-        .sheet(isPresented: $showQuitChallenge) {
-            QuitChallengeSheet(onCancel: { showQuitChallenge = false })
-        }
-        .sheet(item: Binding(
-            get: { unlockingRuleID.map(UnlockTarget.init) },
-            set: { unlockingRuleID = $0?.id }
-        )) { target in
-            UnlockRuleSheet(ruleID: target.id, onClose: { unlockingRuleID = nil })
+        splitView
+            .tint(.bloqus)
+            .environment(\.requestUnlock, { unlockingRuleID = $0 })
+            .frame(minWidth: 1060, minHeight: 600)
+            // ⌘Q (ou « Quitter » venu d'ailleurs) pendant un blocage : épreuve de sortie.
+            .onAppear(perform: showQuitChallengeIfPending)
+            .onReceive(NotificationCenter.default.publisher(for: QuitRequest.notification)) { _ in
+                showQuitChallengeIfPending()
+            }
+            .onChange(of: controller.state.isBlocking) { _, blocking in
+                if !blocking { showQuitChallenge = false }
+            }
+            .sheet(isPresented: $showQuitChallenge) {
+                QuitChallengeSheet(onCancel: { showQuitChallenge = false })
+            }
+            .sheet(item: Binding(
+                get: { unlockingRuleID.map(UnlockTarget.init) },
+                set: { unlockingRuleID = $0?.id }
+            )) { target in
+                UnlockRuleSheet(ruleID: target.id, onClose: { unlockingRuleID = nil })
+            }
+    }
+
+    /// Règles et Groupes : trois colonnes natives (barre latérale, liste, éditeur), comme Mail.
+    /// Les autres pages : deux colonnes.
+    @ViewBuilder private var splitView: some View {
+        let current = page ?? .rules
+        switch current {
+        case .rules:
+            NavigationSplitView {
+                sidebar
+            } content: {
+                RuleList(selection: $ruleSelection)
+                    .navigationTitle(Text(current.title))
+            } detail: {
+                RuleDetail(selection: $ruleSelection, openGroups: { page = .groups })
+            }
+        case .groups:
+            NavigationSplitView {
+                sidebar
+            } content: {
+                GroupList(selection: $groupSelection)
+                    .navigationTitle(Text(current.title))
+            } detail: {
+                GroupDetail(selection: $groupSelection)
+            }
+        case .stats, .general, .about:
+            NavigationSplitView {
+                sidebar
+            } detail: {
+                singlePage(current)
+                    .navigationTitle(Text(current.title))
+            }
         }
     }
 
@@ -95,13 +124,11 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
-    private func detail(for page: SettingsPage) -> some View {
+    private func singlePage(_ page: SettingsPage) -> some View {
         switch page {
-        case .rules: RulesSettings(openGroups: { self.page = .groups })
-        case .groups: GroupsSettings()
         case .stats: StatsSettings()
         case .general: GeneralSettings()
-        case .about: AboutSettings()
+        default: AboutSettings()
         }
     }
 
@@ -231,19 +258,17 @@ private struct UnlockRuleSheet: View {
     }
 }
 
-// MARK: - Liste + détail (commun aux règles et aux groupes)
+// MARK: - Colonnes communes aux règles et aux groupes
 
-private struct MasterDetail<Sidebar: View, Detail: View>: View {
+/// Colonne de liste (règles ou groupes) avec le gros bouton d'ajout en bas.
+private struct ListColumn<Content: View>: View {
     let addTitle: LocalizedStringKey
     let onAdd: () -> Void
-    @ViewBuilder let sidebar: Sidebar
-    @ViewBuilder let detail: Detail
+    @ViewBuilder let list: Content
 
     var body: some View {
-        HSplitView {
-            VStack(spacing: 0) {
-                sidebar
-                Divider()
+        list
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 Button(action: onAdd) {
                     Label(addTitle, systemImage: "plus")
                         .font(.body.weight(.semibold))
@@ -256,11 +281,7 @@ private struct MasterDetail<Sidebar: View, Detail: View>: View {
                 .help(Text(addTitle) + Text(verbatim: " (⌘N)"))
                 .padding(12)
             }
-            .frame(minWidth: 200, idealWidth: 240, maxWidth: 320)
-
-            detail
-                .frame(minWidth: 440, maxWidth: .infinity, maxHeight: .infinity)
-        }
+            .navigationSplitViewColumnWidth(min: 230, ideal: 270, max: 360)
     }
 }
 
@@ -342,13 +363,12 @@ private struct AboutSettings: View {
 
 // MARK: - Règles
 
-private struct RulesSettings: View {
+private struct RuleList: View {
     @Environment(BlockController.self) private var controller
-    let openGroups: () -> Void
-    @State private var selection: UUID?
+    @Binding var selection: UUID?
 
     var body: some View {
-        MasterDetail(addTitle: "Nouveau blocage", onAdd: { selection = controller.addRule() }) {
+        ListColumn(addTitle: "Nouveau blocage", onAdd: { selection = controller.addRule() }) {
             List(selection: $selection) {
                 ForEach(controller.config.rules) { rule in
                     RuleRow(rule: rule,
@@ -363,26 +383,35 @@ private struct RulesSettings: View {
                         }
                 }
             }
-            .listStyle(.sidebar)
-        } detail: {
-            if let selection, controller.rule(id: selection) != nil {
-                RuleEditor(ruleID: selection, openGroups: openGroups, onDelete: {
-                    controller.deleteRule(selection)
-                    self.selection = controller.config.rules.first?.id
-                })
-                .id(selection)
-            } else {
-                EmptyDetail(
-                    title: controller.config.rules.isEmpty ? "Aucun blocage" : "Aucun blocage sélectionné",
-                    message: "Choisissez des horaires, des apps et des sites à bloquer.",
-                    systemImage: "lock.square.stack",
-                    addTitle: "Nouveau blocage",
-                    onAdd: { selection = controller.addRule() }
-                )
-            }
         }
         .onAppear {
-            if selection == nil { selection = controller.config.rules.first?.id }
+            if selection == nil || controller.rule(id: selection!) == nil {
+                selection = controller.config.rules.first?.id
+            }
+        }
+    }
+}
+
+private struct RuleDetail: View {
+    @Environment(BlockController.self) private var controller
+    @Binding var selection: UUID?
+    let openGroups: () -> Void
+
+    var body: some View {
+        if let id = selection, controller.rule(id: id) != nil {
+            RuleEditor(ruleID: id, openGroups: openGroups, onDelete: {
+                controller.deleteRule(id)
+                selection = controller.config.rules.first?.id
+            })
+            .id(id)
+        } else {
+            EmptyDetail(
+                title: controller.config.rules.isEmpty ? "Aucun blocage" : "Aucun blocage sélectionné",
+                message: "Choisissez des horaires, des apps et des sites à bloquer.",
+                systemImage: "lock.square.stack",
+                addTitle: "Nouveau blocage",
+                onAdd: { selection = controller.addRule() }
+            )
         }
     }
 }
@@ -663,12 +692,12 @@ private struct SlotRow: View {
 
 // MARK: - Groupes
 
-private struct GroupsSettings: View {
+private struct GroupList: View {
     @Environment(BlockController.self) private var controller
-    @State private var selection: UUID?
+    @Binding var selection: UUID?
 
     var body: some View {
-        MasterDetail(addTitle: "Nouveau groupe", onAdd: { selection = controller.addGroup() }) {
+        ListColumn(addTitle: "Nouveau groupe", onAdd: { selection = controller.addGroup() }) {
             List(selection: $selection) {
                 ForEach(controller.config.groups) { group in
                     HStack {
@@ -692,26 +721,34 @@ private struct GroupsSettings: View {
                     }
                 }
             }
-            .listStyle(.sidebar)
-        } detail: {
-            if let selection, controller.group(id: selection) != nil {
-                GroupEditor(groupID: selection, onDelete: {
-                    controller.deleteGroup(selection)
-                    self.selection = controller.config.groups.first?.id
-                })
-                .id(selection)
-            } else {
-                EmptyDetail(
-                    title: controller.config.groups.isEmpty ? "Aucun groupe" : "Aucun groupe sélectionné",
-                    message: "Créez des listes d'apps et de sites, puis réutilisez-les dans vos règles.",
-                    systemImage: "square.stack.3d.up",
-                    addTitle: "Nouveau groupe",
-                    onAdd: { selection = controller.addGroup() }
-                )
-            }
         }
         .onAppear {
-            if selection == nil { selection = controller.config.groups.first?.id }
+            if selection == nil || controller.group(id: selection!) == nil {
+                selection = controller.config.groups.first?.id
+            }
+        }
+    }
+}
+
+private struct GroupDetail: View {
+    @Environment(BlockController.self) private var controller
+    @Binding var selection: UUID?
+
+    var body: some View {
+        if let id = selection, controller.group(id: id) != nil {
+            GroupEditor(groupID: id, onDelete: {
+                controller.deleteGroup(id)
+                selection = controller.config.groups.first?.id
+            })
+            .id(id)
+        } else {
+            EmptyDetail(
+                title: controller.config.groups.isEmpty ? "Aucun groupe" : "Aucun groupe sélectionné",
+                message: "Créez des listes d'apps et de sites, puis réutilisez-les dans vos règles.",
+                systemImage: "square.stack.3d.up",
+                addTitle: "Nouveau groupe",
+                onAdd: { selection = controller.addGroup() }
+            )
         }
     }
 }
