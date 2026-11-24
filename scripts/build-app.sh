@@ -48,7 +48,7 @@ if [ "$1" = "--install" ]; then
   rm -rf "$DEST/Bloqus.app"
   cp -R "$APP" "$DEST/Bloqus.app"
   open "$DEST/Bloqus.app"
-  echo "✓ Bloqus installé et lancé (cadenas dans la barre de menus)."
+  echo "✓ Bloqus installé et lancé (sablier dans la barre de menus)."
 else
   echo "✓ $APP prêt. Lancez-le avec : open $APP"
 fi

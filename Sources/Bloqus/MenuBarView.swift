@@ -150,7 +150,7 @@ struct MenuBarView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(systemName: state.isBlocking ? "lock.fill" : "lock.open")
+            Image(systemName: state.isBlocking ? "hourglass.tophalf.filled" : "hourglass")
                 .font(.title2)
                 .foregroundStyle(state.isBlocking ? Color.bloqus : .secondary)
                 .frame(width: 28)

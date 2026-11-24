@@ -148,7 +148,7 @@ struct MenuBarLabel: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Image(systemName: controller.state.isBlocking ? "lock.fill" : "lock.open")
+        Image(systemName: controller.state.isBlocking ? "hourglass.tophalf.filled" : "hourglass")
             .accessibilityLabel(controller.state.isBlocking ? String(localized: "Bloqus : blocage actif")
                                                             : String(localized: "Bloqus : rien n'est bloqué"))
             .onAppear(perform: openSettingsIfPending)
